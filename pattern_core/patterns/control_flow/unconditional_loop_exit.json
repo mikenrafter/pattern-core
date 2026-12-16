@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "id": "cf.unconditional-loop-exit",
+  "version": 1,
+  "name": "Unconditional loop exit",
+  "domain": "code",
+  "polarity": "bad",
+  "default_level": "advisory",
+  "tags": ["control-flow", "loops"],
+  "claim": "The loop unconditionally exits on its first iteration without any continue path.",
+  "rationale": "A loop whose body contains a direct return, break, or throw and no continue can never execute a second iteration; it is either a disguised emptiness check or a misplaced exit.",
+  "source": "owner:2026-12-16",
+  "epistemic_limit": "Syntax-only: checks top-level statements in the loop body and excludes any loop containing a continue statement.",
+  "advisory": {
+    "summary": "Replace a single-iteration loop with an explicit emptiness check or fix the misplaced exit.",
+    "rework": [
+      "If only the first element should be inspected, check emptiness and access the first item directly.",
+      "If the loop should keep scanning on non-matching elements, guard the break/return/throw inside the matching branch."
+    ],
+    "gaming": "Reject adding a dead `continue` branch merely to silence the check.",
+    "allowed_when": "Iterating a lazy iterator solely to take its first element when no helper such as `firstOrNull` or `next(it, None)` is available."
+  },
+  "matchers": {
+    "java": {
+      "rule": {
+        "any": [
+          { "kind": "for_statement" },
+          { "kind": "enhanced_for_statement" },
+          { "kind": "while_statement" }
+        ],
+        "all": [
+          {
+            "has": {
+              "field": "body",
+              "any": [
+                { "kind": "return_statement" },
+                { "kind": "break_statement" },
+                { "kind": "throw_statement" },
+                {
+                  "kind": "block",
+                  "has": {
+                    "any": [
+                      { "kind": "return_statement" },
+                      { "kind": "break_statement" },
+                      { "kind": "throw_statement" }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "not": {
+              "has": {
+                "field": "body",
+                "has": {
+                  "kind": "continue_statement",
+                  "stopBy": "end"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "dart": {
+      "rule": {
+        "any": [
+          { "kind": "for_statement" },
+          { "kind": "while_statement" }
+        ],
+        "all": [
+          {
+            "has": {
+              "field": "body",
+              "any": [
+                { "kind": "return_statement" },
+                { "kind": "break_statement" },
+                { "kind": "throw_expression" },
+                {
+                  "kind": "block",
+                  "has": {
+                    "any": [
+                      { "kind": "return_statement" },
+                      { "kind": "break_statement" },
+                      {
+                        "kind": "expression_statement",
+                        "has": { "kind": "throw_expression" }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "not": {
+              "has": {
+                "field": "body",
+                "has": {
+                  "kind": "continue_statement",
+                  "stopBy": "end"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "python": {
+      "rule": {
+        "any": [
+          { "kind": "for_statement" },
+          { "kind": "while_statement" }
+        ],
+        "all": [
+          {
+            "has": {
+              "field": "body",
+              "kind": "block",
+              "has": {
+                "any": [
+                  { "kind": "return_statement" },
+                  { "kind": "break_statement" },
+                  { "kind": "raise_statement" }
+                ]
+              }
+            }
+          },
+          {
+            "not": {
+              "has": {
+                "field": "body",
+                "has": {
+                  "kind": "continue_statement",
+                  "stopBy": "end"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "examples": {
+    "java": {
+      "bad": [
+        {
+          "code": "class Demo {\n  String firstValid(List<String> items) {\n    for (String s : items) {\n      if (s != null) return s;\n      break;\n    }\n    return null;\n  }\n}\n",
+          "expect_lines": [3]
+        }
+      ],
+      "good": [
+        {
+          "code": "class Demo {\n  String firstValid(List<String> items) {\n    for (String s : items) {\n      if (s != null) return s;\n    }\n    return null;\n  }\n}\n"
+        }
+      ]
+    },
+    "dart": {
+      "bad": [
+        {
+          "code": "int? firstLatency(List<Cmd> commands, int first) {\n  for (final c in commands) {\n    if (c.written && c.writtenMs != null) return first - c.writtenMs!;\n    break;\n  }\n  return null;\n}\n",
+          "expect_lines": [2]
+        }
+      ],
+      "good": [
+        {
+          "code": "int? firstLatency(List<Cmd> commands, int first) {\n  if (commands.isNotEmpty) {\n    final c = commands.first;\n    if (c.written && c.writtenMs != null) return first - c.writtenMs!;\n  }\n  return null;\n}\n"
+        }
+      ]
+    },
+    "python": {
+      "bad": [
+        {
+          "code": "def first_valid(items):\n    for x in items:\n        if x:\n            return x\n        break\n    return None\n",
+          "expect_lines": [2]
+        }
+      ],
+      "good": [
+        {
+          "code": "def first_valid(items):\n    for x in items:\n        if x:\n            return x\n    return None\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "loop-exit",
+    "line_note": "Exits unconditionally on the first iteration."
+  }
+}

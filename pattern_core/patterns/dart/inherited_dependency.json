@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "dart.inherited-dependency",
+  "version": 1,
+  "name": "InheritedWidget dependency",
+  "domain": "code",
+  "polarity": "advisory",
+  "default_level": "info",
+  "tags": ["dart", "flutter", "rebuild-boundary"],
+  "claim": "Registers an Element rebuild subscription on an InheritedWidget of exact type `$TYPE`.",
+  "rationale": "Unlike `getInheritedWidgetOfExactType`, calling `dependOnInheritedWidgetOfExactType` schedules widget rebuilds whenever the inherited value updates, and cannot be called from `initState`.",
+  "source": "review-automata:dart-support@2d5c957",
+  "epistemic_limit": "Matches direct `dependOnInheritedWidgetOfExactType<T>(...)` calls; does not trace wrapper helpers such as `Theme.of(context)`.",
+  "advisory": {
+    "summary": "Verify that a rebuild subscription on `$TYPE` is intended at this call site.",
+    "rework": [
+      "If you only need a one-time read without subscribing to rebuilds, call `getInheritedWidgetOfExactType<$TYPE>()`.",
+      "Do not invoke this inside `initState`; use `didChangeDependencies` or `build` instead."
+    ],
+    "allowed_when": "Expected inside `build` or `didChangeDependencies` when the widget should rebuild on inherited changes."
+  },
+  "roles": [
+    {
+      "name": "CTX",
+      "does": "BuildContext registering the inherited dependency"
+    },
+    {
+      "name": "TYPE",
+      "does": "InheritedWidget type subscribed to"
+    }
+  ],
+  "matchers": {
+    "dart": {
+      "pattern": {
+        "context": "void _() { $CTX.dependOnInheritedWidgetOfExactType<$TYPE>($$$ARGS); }",
+        "selector": "call_expression"
+      }
+    }
+  },
+  "examples": {
+    "dart": {
+      "bad": [
+        {
+          "code": "ShownScope? of(BuildContext context) {\n  return context.dependOnInheritedWidgetOfExactType<ShownScope>();\n}\n",
+          "expect_lines": [2],
+          "expect_captures": {
+            "CTX": "context",
+            "TYPE": "ShownScope"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "ShownScope? peek(BuildContext context) {\n  return context.getInheritedWidgetOfExactType<ShownScope>();\n}\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "dependency",
+    "line_note": "Subscribes `$CTX` to rebuilds from `$TYPE`."
+  }
+}

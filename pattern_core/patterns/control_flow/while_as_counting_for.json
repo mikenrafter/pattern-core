@@ -1,0 +1,308 @@
+{
+  "schema": 1,
+  "id": "cf.while-as-counting-for",
+  "version": 1,
+  "name": "While loop written as counting for",
+  "domain": "code",
+  "polarity": "bad",
+  "default_level": "advisory",
+  "tags": ["control-flow", "loops"],
+  "claim": "A while loop manually initializes, bounds, and unconditionally increments a single index variable.",
+  "rationale": "Spreading loop initialization, bound, and step across three places leaks the cursor into the outer scope and turns a future continue statement into an infinite loop.",
+  "source": "owner:2026-12-16",
+  "epistemic_limit": "Syntax-only: matches an integer initialization immediately preceding `while (idx < limit)` with an unconditional +1 increment and no `continue`.",
+  "advisory": {
+    "summary": "Use a counting for loop or direct element iteration instead of a manual while counter.",
+    "rework": [
+      "Replace `var i = 0; while (i < n) { ...; i++; }` with `for (var i = 0; i < n; i++)` or `for (final x in xs)`.",
+      "In Python, iterate directly with `for x in xs:` or `for i, x in enumerate(xs):`."
+    ],
+    "gaming": "Reject inserting an unreachable `continue` or obfuscating the increment to bypass detection.",
+    "allowed_when": "The loop intentionally needs the final counter value after loop exit or performs variable-stride advancement."
+  },
+  "roles": [
+    {
+      "name": "IDX",
+      "does": "Manual loop counter variable",
+      "note": "Initialized before the while loop and stepped by 1 in its body"
+    }
+  ],
+  "matchers": {
+    "java": {
+      "rule": {
+        "kind": "while_statement",
+        "all": [
+          {
+            "has": {
+              "field": "condition",
+              "has": {
+                "kind": "binary_expression",
+                "pattern": "$IDX < $LIMIT"
+              }
+            }
+          },
+          {
+            "follows": {
+              "stopBy": {
+                "not": {
+                  "any": [
+                    { "kind": "line_comment" },
+                    { "kind": "block_comment" }
+                  ]
+                }
+              },
+              "kind": "local_variable_declaration",
+              "has": {
+                "kind": "variable_declarator",
+                "all": [
+                  {
+                    "has": {
+                      "field": "name",
+                      "kind": "identifier",
+                      "pattern": "$IDX"
+                    }
+                  },
+                  {
+                    "has": {
+                      "field": "value",
+                      "kind": "decimal_integer_literal"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "kind": "block",
+              "all": [
+                {
+                  "has": {
+                    "kind": "expression_statement",
+                    "has": {
+                      "any": [
+                        { "pattern": "$IDX++" },
+                        { "pattern": "++$IDX" },
+                        { "pattern": "$IDX += 1" }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "not": {
+                    "has": {
+                      "kind": "continue_statement",
+                      "stopBy": "end"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "dart": {
+      "rule": {
+        "kind": "while_statement",
+        "all": [
+          {
+            "has": {
+              "field": "condition",
+              "has": {
+                "kind": "relational_expression",
+                "pattern": {
+                  "context": "void _() { $IDX < $LIMIT; }",
+                  "selector": "relational_expression"
+                }
+              }
+            }
+          },
+          {
+            "follows": {
+              "stopBy": {
+                "not": {
+                  "any": [
+                    { "kind": "comment" },
+                    { "kind": "block_comment" }
+                  ]
+                }
+              },
+              "kind": "local_variable_declaration",
+              "has": {
+                "all": [
+                  {
+                    "has": {
+                      "field": "name",
+                      "kind": "identifier",
+                      "pattern": "$IDX"
+                    }
+                  },
+                  {
+                    "has": {
+                      "field": "value",
+                      "kind": "decimal_integer_literal"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "kind": "block",
+              "all": [
+                {
+                  "has": {
+                    "kind": "expression_statement",
+                    "has": {
+                      "any": [
+                        {
+                          "pattern": {
+                            "context": "void _() { $IDX++; }",
+                            "selector": "postfix_expression"
+                          }
+                        },
+                        {
+                          "pattern": {
+                            "context": "void _() { ++$IDX; }",
+                            "selector": "unary_expression"
+                          }
+                        },
+                        {
+                          "pattern": {
+                            "context": "void _() { $IDX += 1; }",
+                            "selector": "assignment_expression"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "not": {
+                    "has": {
+                      "kind": "continue_statement",
+                      "stopBy": "end"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "python": {
+      "rule": {
+        "kind": "while_statement",
+        "all": [
+          {
+            "has": {
+              "field": "condition",
+              "pattern": "$IDX < $LIMIT"
+            }
+          },
+          {
+            "follows": {
+              "stopBy": {
+                "not": {
+                  "kind": "comment"
+                }
+              },
+              "kind": "expression_statement",
+              "has": {
+                "pattern": "$IDX = $INIT"
+              }
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "kind": "block",
+              "all": [
+                {
+                  "has": {
+                    "kind": "expression_statement",
+                    "has": {
+                      "pattern": "$IDX += 1"
+                    }
+                  }
+                },
+                {
+                  "not": {
+                    "has": {
+                      "kind": "continue_statement",
+                      "stopBy": "end"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "constraints": {
+        "INIT": {
+          "kind": "integer"
+        }
+      }
+    }
+  },
+  "examples": {
+    "java": {
+      "bad": [
+        {
+          "code": "class Demo {\n  void run(List<String> xs) {\n    int i = 0;\n    while (i < xs.size()) {\n      work(xs.get(i));\n      i++;\n    }\n  }\n}\n",
+          "expect_lines": [4],
+          "expect_captures": {
+            "IDX": "i"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "class Demo {\n  void run(List<String> xs) {\n    for (int i = 0; i < xs.size(); i++) {\n      work(xs.get(i));\n    }\n  }\n}\n"
+        }
+      ]
+    },
+    "dart": {
+      "bad": [
+        {
+          "code": "void run(List<String> xs) {\n  var i = 0;\n  while (i < xs.length) {\n    work(xs[i]);\n    i++;\n  }\n}\n",
+          "expect_lines": [3],
+          "expect_captures": {
+            "IDX": "i"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "void run(List<String> xs) {\n  for (var i = 0; i < xs.length; i++) {\n    work(xs[i]);\n  }\n}\n"
+        }
+      ]
+    },
+    "python": {
+      "bad": [
+        {
+          "code": "def run(xs):\n    i = 0\n    while i < len(xs):\n        work(xs[i])\n        i += 1\n",
+          "expect_lines": [3],
+          "expect_captures": {
+            "IDX": "i"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "def run(xs):\n    for x in xs:\n        work(x)\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "loop-counter",
+    "line_note": "Manual while counter `$IDX` can be expressed as a for loop."
+  }
+}

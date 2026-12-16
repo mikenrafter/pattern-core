@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pattern-core"
+version = "0.1.0"
+description = "Shared AST scanner and curated pattern repository"
+requires-python = ">=3.11"
+dependencies = [
+    "ast-grep-py>=0.42.3",
+    "jsonschema>=4.20,<5",
+]
+
+[project.scripts]
+pattern-core = "pattern_core.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["pattern_core*"]
+
+[tool.setuptools.package-data]
+pattern_core = [
+    "schema/*.json",
+    "patterns/*/*.json",
+]

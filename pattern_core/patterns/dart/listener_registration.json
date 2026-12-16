@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "dart.listener-registration",
+  "version": 1,
+  "name": "Listener registration",
+  "domain": "code",
+  "polarity": "advisory",
+  "default_level": "info",
+  "tags": ["dart", "flutter", "lifecycle"],
+  "claim": "Registers `$LISTENER` on `$SOURCE` via `addListener`, creating a manual lifecycle obligation.",
+  "rationale": "Every manual `addListener` subscription must be paired with `removeListener` in `dispose` and updated when the source swaps in `didUpdateWidget` to prevent leaks and stale callbacks.",
+  "source": "review-automata:dart-support@2d5c957",
+  "epistemic_limit": "Syntax-only: flags `addListener` calls without checking whether a matching `removeListener` exists in `dispose` or `didUpdateWidget`.",
+  "advisory": {
+    "summary": "Confirm a matching `removeListener($LISTENER)` runs in `dispose` and `didUpdateWidget`.",
+    "rework": [
+      "Pair every `addListener` with `removeListener` on teardown and when the listened object changes.",
+      "Prefer declarative widgets such as `ListenableBuilder` when manual listener wiring is unnecessary."
+    ],
+    "allowed_when": "When paired with matching `removeListener` cleanup in `didUpdateWidget` and `dispose`."
+  },
+  "roles": [
+    {
+      "name": "SOURCE",
+      "does": "Listenable receiving the registration"
+    },
+    {
+      "name": "LISTENER",
+      "does": "Callback registered on the listenable"
+    }
+  ],
+  "matchers": {
+    "dart": {
+      "pattern": {
+        "context": "void _() { $SOURCE.addListener($LISTENER); }",
+        "selector": "call_expression"
+      }
+    }
+  },
+  "examples": {
+    "dart": {
+      "bad": [
+        {
+          "code": "void attach(Model model, VoidCallback onUpdate) {\n  model.addListener(onUpdate);\n}\n",
+          "expect_lines": [2],
+          "expect_captures": {
+            "SOURCE": "model",
+            "LISTENER": "onUpdate"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "void detach(Model model, VoidCallback onUpdate) {\n  model.removeListener(onUpdate);\n}\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "listener",
+    "line_note": "Registers `$LISTENER` on `$SOURCE`; verify matching `removeListener`."
+  }
+}

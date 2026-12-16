@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "dart.set-state",
+  "version": 1,
+  "name": "State rebuild call",
+  "domain": "code",
+  "polarity": "advisory",
+  "default_level": "info",
+  "tags": ["dart", "flutter", "state"],
+  "claim": "Triggers a State rebuild via `setState`.",
+  "rationale": "Marking `setState` boundaries highlights where mutable widget state changes trigger subtree rebuilds and where mounted-state guards matter after asynchronous gaps.",
+  "source": "review-automata:dart-support@2d5c957",
+  "epistemic_limit": "Matches bare `setState(...)` invocations only; ignores member calls such as `other.setState(...)`.",
+  "advisory": {
+    "summary": "Keep `setState` updates synchronous, minimal, and guarded by `mounted` after async gaps.",
+    "rework": [
+      "Perform asynchronous or expensive computation outside the `setState` callback.",
+      "Verify `if (!mounted) return;` before calling `setState` after an `await`."
+    ],
+    "allowed_when": "Standard synchronous state updates inside a Flutter `State` subclass."
+  },
+  "roles": [
+    {
+      "name": "UPDATE",
+      "does": "Callback mutating widget state before rebuild"
+    }
+  ],
+  "matchers": {
+    "dart": {
+      "pattern": {
+        "context": "void _() { setState($UPDATE); }",
+        "selector": "call_expression"
+      }
+    }
+  },
+  "examples": {
+    "dart": {
+      "bad": [
+        {
+          "code": "class CounterState extends State {\n  bool ready = false;\n  void markReady() {\n    setState(() => ready = true);\n  }\n}\n",
+          "expect_lines": [4],
+          "expect_captures": {
+            "UPDATE": "() => ready = true"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "class Helper {\n  void run(Other other) {\n    // setState is only mentioned in this comment\n    other.setState(() {});\n  }\n}\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "state-rebuild",
+    "line_note": "Schedules a widget rebuild with `$UPDATE`."
+  }
+}

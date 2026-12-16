@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "id": "cf.loop-cursor-mutated-in-body",
+  "version": 1,
+  "name": "For-loop cursor mutated inside body",
+  "domain": "code",
+  "polarity": "bad",
+  "default_level": "advisory",
+  "tags": ["control-flow", "loops"],
+  "claim": "A counting for loop advances its index in the header and also mutates the bare index variable inside its body.",
+  "rationale": "Splitting cursor advancement between the for-loop header and body risks double-increments and off-by-one skips.",
+  "source": "owner:2026-12-16",
+  "epistemic_limit": "Syntax-only: matches bare index mutations inside the loop body while ignoring indexed element writes such as `out[i] = ...`.",
+  "advisory": {
+    "summary": "Keep variable-stride cursor ownership in a while loop or document why the for-loop cursor is adjusted in the body.",
+    "rework": [
+      "Rewrite variable-stride scanning (such as escape or surrogate-pair lookahead) as a while loop where every branch updates the index explicitly.",
+      "If the extra step is intentional and clearer in a for loop, add an inline allow comment explaining the stride invariant."
+    ],
+    "gaming": "Reject copying the index into a shadow variable without fixing the split cursor ownership.",
+    "allowed_when": "Intentional lookahead or escape-pair parsers where the extra index advance is documented."
+  },
+  "roles": [
+    {
+      "name": "IDX",
+      "does": "Loop index mutated in both header and body"
+    }
+  ],
+  "matchers": {
+    "java": {
+      "rule": {
+        "kind": "for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "update",
+              "has": {
+                "kind": "identifier",
+                "pattern": "$IDX",
+                "stopBy": "end"
+              }
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "has": {
+                "stopBy": "end",
+                "any": [
+                  {
+                    "kind": "update_expression",
+                    "has": {
+                      "kind": "identifier",
+                      "pattern": "$IDX"
+                    }
+                  },
+                  {
+                    "kind": "assignment_expression",
+                    "has": {
+                      "field": "left",
+                      "kind": "identifier",
+                      "pattern": "$IDX"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "dart": {
+      "rule": {
+        "kind": "for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "update",
+              "has": {
+                "kind": "identifier",
+                "pattern": "$IDX",
+                "stopBy": "end"
+              }
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "has": {
+                "stopBy": "end",
+                "any": [
+                  {
+                    "kind": "postfix_expression",
+                    "has": {
+                      "kind": "assignable_expression",
+                      "regex": "^[A-Za-z_$][A-Za-z0-9_$]*$",
+                      "has": {
+                        "kind": "identifier",
+                        "pattern": "$IDX"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "unary_expression",
+                    "regex": "^(\\+\\+|--)",
+                    "has": {
+                      "kind": "assignable_expression",
+                      "regex": "^[A-Za-z_$][A-Za-z0-9_$]*$",
+                      "has": {
+                        "kind": "identifier",
+                        "pattern": "$IDX"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "assignment_expression",
+                    "has": {
+                      "field": "left",
+                      "kind": "assignable_expression",
+                      "regex": "^[A-Za-z_$][A-Za-z0-9_$]*$",
+                      "has": {
+                        "kind": "identifier",
+                        "pattern": "$IDX"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "examples": {
+    "java": {
+      "bad": [
+        {
+          "code": "class Demo {\n  void parse(char[] tokens) {\n    for (int i = 0; i < tokens.length; i++) {\n      if (tokens[i] == '\\\\') i++;\n      emit(tokens[i]);\n    }\n  }\n}\n",
+          "expect_lines": [3],
+          "expect_captures": {
+            "IDX": "i"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "class Demo {\n  void copy(int[] src, int[] out) {\n    for (int i = 0; i < src.length; i++) {\n      out[i] = src[i];\n    }\n  }\n}\n"
+        }
+      ]
+    },
+    "dart": {
+      "bad": [
+        {
+          "code": "void parse(List<String> tokens) {\n  for (var i = 0; i < tokens.length; i++) {\n    if (tokens[i] == r'\\') i++;\n    emit(tokens[i]);\n  }\n}\n",
+          "expect_lines": [2],
+          "expect_captures": {
+            "IDX": "i"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "void copy(List<int> src, List<int> out) {\n  for (var i = 0; i < src.length; i++) {\n    out[i] = src[i];\n  }\n}\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "loop-cursor",
+    "line_note": "Mutates for-loop cursor `$IDX` inside the loop body."
+  }
+}

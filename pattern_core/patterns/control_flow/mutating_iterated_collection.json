@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "id": "cf.mutating-iterated-collection",
+  "version": 1,
+  "name": "Mutating collection during iteration",
+  "domain": "code",
+  "polarity": "bad",
+  "default_level": "advisory",
+  "tags": ["control-flow", "loops", "collections"],
+  "claim": "The loop mutates the same collection variable that it is currently iterating over.",
+  "rationale": "Mutating an iterated collection throws ConcurrentModificationException in Java, ConcurrentModificationError in Dart, and silently skips elements in Python.",
+  "source": "owner:2026-12-16",
+  "epistemic_limit": "Syntax-only: matches direct mutating method calls on the same identifier as the iterable expression, not aliased references.",
+  "advisory": {
+    "summary": "Do not mutate a collection directly while iterating over it.",
+    "rework": [
+      "Use filtering helpers such as `removeIf`, `removeWhere`, or a list comprehension.",
+      "If in-place mutation is required, iterate over a snapshot copy or collect keys/elements to mutate after the loop."
+    ],
+    "gaming": "Reject mutating the same backing collection through a local alias variable.",
+    "allowed_when": "Iterating a concurrent collection explicitly documented to allow structural updates during traversal."
+  },
+  "roles": [
+    {
+      "name": "COL",
+      "does": "Collection both iterated and mutated in the loop body"
+    }
+  ],
+  "matchers": {
+    "java": {
+      "rule": {
+        "kind": "enhanced_for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "value",
+              "kind": "identifier",
+              "pattern": "$COL"
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "has": {
+                "stopBy": "end",
+                "kind": "method_invocation",
+                "all": [
+                  {
+                    "has": {
+                      "field": "object",
+                      "kind": "identifier",
+                      "pattern": "$COL"
+                    }
+                  },
+                  {
+                    "has": {
+                      "field": "name",
+                      "kind": "identifier",
+                      "regex": "^(add|addAll|remove|removeAll|retainAll|removeIf|clear|put|putAll|replaceAll)$"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "dart": {
+      "rule": {
+        "kind": "for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "value",
+              "kind": "identifier",
+              "pattern": "$COL"
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "has": {
+                "stopBy": "end",
+                "kind": "call_expression",
+                "has": {
+                  "kind": "member_expression",
+                  "all": [
+                    {
+                      "has": {
+                        "field": "object",
+                        "kind": "identifier",
+                        "pattern": "$COL"
+                      }
+                    },
+                    {
+                      "has": {
+                        "field": "property",
+                        "regex": "^(add|addAll|insert|insertAll|remove|removeAt|removeLast|removeRange|removeWhere|retainWhere|clear)$"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "python": {
+      "rule": {
+        "kind": "for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "right",
+              "kind": "identifier",
+              "pattern": "$COL"
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "has": {
+                "stopBy": "end",
+                "kind": "call",
+                "has": {
+                  "field": "function",
+                  "kind": "attribute",
+                  "all": [
+                    {
+                      "has": {
+                        "field": "object",
+                        "kind": "identifier",
+                        "pattern": "$COL"
+                      }
+                    },
+                    {
+                      "has": {
+                        "field": "attribute",
+                        "kind": "identifier",
+                        "regex": "^(append|extend|insert|remove|pop|clear|add|discard|update)$"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "examples": {
+    "java": {
+      "bad": [
+        {
+          "code": "class Demo {\n  void prune(List<String> items) {\n    for (String x : items) {\n      if (x.isEmpty()) items.remove(x);\n    }\n  }\n}\n",
+          "expect_lines": [3],
+          "expect_captures": {
+            "COL": "items"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "class Demo {\n  void prune(List<String> items) {\n    items.removeIf(String::isEmpty);\n  }\n}\n"
+        }
+      ]
+    },
+    "dart": {
+      "bad": [
+        {
+          "code": "void prune(List<Item> items) {\n  for (final x in items) {\n    if (x.isExpired) items.remove(x);\n  }\n}\n",
+          "expect_lines": [2],
+          "expect_captures": {
+            "COL": "items"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "void prune(List<Item> items) {\n  items.removeWhere((x) => x.isExpired);\n}\n"
+        }
+      ]
+    },
+    "python": {
+      "bad": [
+        {
+          "code": "def prune(items):\n    for x in items:\n        if not x:\n            items.remove(x)\n",
+          "expect_lines": [2],
+          "expect_captures": {
+            "COL": "items"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "def prune(items):\n    return [x for x in items if x]\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "collection-mutate",
+    "line_note": "Mutates `$COL` while iterating over it."
+  }
+}

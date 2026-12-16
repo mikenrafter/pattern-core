@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "id": "cf.incidental-loop-iterator",
+  "version": 1,
+  "name": "Incidental loop iterator",
+  "domain": "code",
+  "polarity": "bad",
+  "default_level": "advisory",
+  "tags": ["control-flow", "loops"],
+  "claim": "The loop binds an element variable from the iterable without referencing it in the body.",
+  "rationale": "Iterating over elements while ignoring the bound element obscures whether the loop intends repetition by count or forgot to use the element.",
+  "source": "owner:2026-12-16",
+  "epistemic_limit": "Syntax-only: detects unreferenced named loop variables, not variables read only in dead temporaries or unused log strings.",
+  "advisory": {
+    "summary": "Do not bind a named loop variable if the loop body never uses it.",
+    "rework": [
+      "If the loop only repeats N times, write a counting loop or use a collection constructor.",
+      "If iteration over the iterable is genuinely required for side effects, bind the discard identifier `_` to make intent explicit.",
+      "If the loop body meant to operate on each element, fix the missing reference."
+    ],
+    "gaming": "Reject adding a no-op read like `item.hashCode` or renaming a genuinely needed element to `_` when the body actually has a bug.",
+    "allowed_when": "A language or older toolchain without `_` wildcard support requires an unused loop binding over an iterable without a length."
+  },
+  "roles": [
+    {
+      "name": "VAR",
+      "does": "Binds the unused loop variable",
+      "note": "Never referenced in the body"
+    }
+  ],
+  "matchers": {
+    "java": {
+      "rule": {
+        "kind": "enhanced_for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "name",
+              "kind": "identifier",
+              "pattern": "$VAR"
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "not": {
+                "has": {
+                  "kind": "identifier",
+                  "pattern": "$VAR",
+                  "stopBy": "end"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "constraints": {
+        "VAR": {
+          "not": {
+            "regex": "^_"
+          }
+        }
+      }
+    },
+    "dart": {
+      "rule": {
+        "kind": "for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "name",
+              "kind": "identifier",
+              "pattern": "$VAR"
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "not": {
+                "has": {
+                  "any": [
+                    {
+                      "kind": "identifier",
+                      "pattern": "$VAR"
+                    },
+                    {
+                      "kind": "identifier_dollar_escaped",
+                      "pattern": "$VAR"
+                    }
+                  ],
+                  "stopBy": "end"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "constraints": {
+        "VAR": {
+          "not": {
+            "regex": "^_"
+          }
+        }
+      }
+    },
+    "python": {
+      "rule": {
+        "kind": "for_statement",
+        "all": [
+          {
+            "has": {
+              "field": "left",
+              "kind": "identifier",
+              "pattern": "$VAR"
+            }
+          },
+          {
+            "has": {
+              "field": "body",
+              "not": {
+                "has": {
+                  "kind": "identifier",
+                  "pattern": "$VAR",
+                  "stopBy": "end"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "constraints": {
+        "VAR": {
+          "not": {
+            "regex": "^_"
+          }
+        }
+      }
+    }
+  },
+  "examples": {
+    "java": {
+      "bad": [
+        {
+          "code": "class Demo {\n  void run(List<String> items) {\n    for (String item : items) {\n      tick();\n    }\n  }\n}\n",
+          "expect_lines": [3],
+          "expect_captures": {
+            "VAR": "item"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "class Demo {\n  void run(List<String> items) {\n    for (int i = 0; i < items.size(); i++) {\n      tick();\n    }\n  }\n}\n"
+        }
+      ]
+    },
+    "dart": {
+      "bad": [
+        {
+          "code": "void run(List<String> items) {\n  for (final item in items) {\n    tick();\n  }\n}\n",
+          "expect_lines": [2],
+          "expect_captures": {
+            "VAR": "item"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "void run(List<String> items) {\n  for (final _ in items) {\n    tick();\n  }\n  for (final item in items) {\n    print('$item');\n  }\n}\n"
+        }
+      ]
+    },
+    "python": {
+      "bad": [
+        {
+          "code": "def run(items):\n    for item in items:\n        tick()\n",
+          "expect_lines": [2],
+          "expect_captures": {
+            "VAR": "item"
+          }
+        }
+      ],
+      "good": [
+        {
+          "code": "def run(items):\n    for _ in range(len(items)):\n        tick()\n"
+        }
+      ]
+    }
+  },
+  "ra": {
+    "icon": "loop-warn",
+    "line_note": "Binds `$VAR` from the iterable without using it in the loop body."
+  }
+}

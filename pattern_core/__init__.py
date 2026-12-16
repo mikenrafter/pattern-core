@@ -1,0 +1,82 @@
+"""Shared AST scanner and curated pattern repository."""
+
+from .handoff import format_model_handoff
+from .languages import (
+    DeclarationIndex,
+    LanguageSpec,
+    ensure_grammars_registered,
+    fingerprint_text,
+    index_declarations,
+    language_for_path,
+    language_spec,
+    parse_source,
+    resolve_anchor,
+    supported_languages,
+)
+from .registry import PatternRegistry, load_registry
+from .scanner import match_file, scan
+from .snapshots import GitSnapshot, WorktreeSnapshot
+from .suppressions import AllowConfig
+from .types import (
+    Advisory,
+    AnchorResult,
+    Comment,
+    ConfigError,
+    Declaration,
+    Diagnostic,
+    GrammarMismatchError,
+    Match,
+    ParsedFile,
+    PatternCoreError,
+    PatternRecord,
+    PatternValidationError,
+    RoleSpec,
+    ScanResult,
+    Selector,
+    SkippedFile,
+    SnapshotError,
+    VerificationFailure,
+    VerificationReport,
+)
+from .verify import verify_registry
+
+__all__ = [
+    "Advisory",
+    "AllowConfig",
+    "AnchorResult",
+    "Comment",
+    "ConfigError",
+    "Declaration",
+    "DeclarationIndex",
+    "Diagnostic",
+    "GitSnapshot",
+    "GrammarMismatchError",
+    "LanguageSpec",
+    "Match",
+    "ParsedFile",
+    "PatternCoreError",
+    "PatternRecord",
+    "PatternRegistry",
+    "PatternValidationError",
+    "RoleSpec",
+    "ScanResult",
+    "Selector",
+    "SkippedFile",
+    "SnapshotError",
+    "VerificationFailure",
+    "VerificationReport",
+    "WorktreeSnapshot",
+    "ensure_grammars_registered",
+    "fingerprint_text",
+    "format_model_handoff",
+    "index_declarations",
+    "language_for_path",
+    "language_spec",
+    "load_registry",
+    "match_file",
+    "parse_source",
+    "resolve_anchor",
+    "scan",
+    "supported_languages",
+    "verify_registry",
+]
