@@ -7,12 +7,37 @@ from functools import cached_property
 import os
 from pathlib import Path
 import subprocess
+import threading
 
 from .languages import language_for_path
 from .types import SnapshotError
 
 
 _SKIP_DIRS = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".dart_tool", "build"})
+
+
+def _relative_to_root(root: Path, raw: str | Path, *, allow_lexical_relative: bool = False) -> str:
+    p = Path(raw)
+    if root.is_file():
+        candidate = p if p.is_absolute() else root.parent / p
+        resolved = (candidate.parent.resolve() / candidate.name) if candidate.is_symlink() else candidate.resolve()
+        if resolved == root:
+            return root.name
+        raise SnapshotError(f"path {raw!r} is outside target {root}")
+    if not p.is_absolute() and allow_lexical_relative:
+        norm = os.path.normpath(str(p))
+        if norm == ".":
+            return ""
+        if norm == ".." or norm.startswith("../"):
+            raise SnapshotError(f"path {raw!r} is outside target {root}")
+        return Path(norm).as_posix()
+    candidate = p if p.is_absolute() else root / p
+    resolved = (candidate.parent.resolve() / candidate.name) if candidate.is_symlink() else candidate.resolve()
+    try:
+        rel = resolved.relative_to(root).as_posix()
+    except ValueError as exc:
+        raise SnapshotError(f"path {raw!r} is outside target {root}") from exc
+    return "" if rel == "." else rel
 
 
 def _run_git(repo: Path, *args: str) -> bytes:
@@ -58,10 +83,25 @@ class GitSnapshot:
         return frozenset(self._path_to_oid.keys())
 
     def preload(self, paths: Sequence[str]) -> None:
-        missing = [p for p in paths if p in self._path_to_oid and p not in self._blob_cache]
+        missing = list(dict.fromkeys(p for p in paths if p in self._path_to_oid and p not in self._blob_cache))
         if not missing:
             return
-        query = "".join(f"{self._path_to_oid[p]}\n" for p in missing).encode("ascii")
+        oids = [self._path_to_oid[p] for p in missing]
+
+        def _feed_stdin(stdin) -> None:
+            try:
+                for start in range(0, len(oids), 256):
+                    chunk = ("\n".join(oids[start : start + 256]) + "\n").encode("ascii")
+                    stdin.write(chunk)
+                stdin.flush()
+            except OSError:
+                pass
+            finally:
+                try:
+                    stdin.close()
+                except OSError:
+                    pass
+
         with subprocess.Popen(
             ["git", "--no-replace-objects", "-C", str(self.repo), "cat-file", "--batch"],
             stdin=subprocess.PIPE,
@@ -69,23 +109,32 @@ class GitSnapshot:
             stderr=subprocess.PIPE,
         ) as proc:
             assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
-            proc.stdin.write(query)
-            proc.stdin.close()
-            for path in missing:
-                header = proc.stdout.readline()
-                if not header:
-                    raise SnapshotError(f"unexpected EOF from git cat-file --batch reading {path}")
-                parts = header.decode("ascii").strip().split(" ")
-                if len(parts) < 3 or parts[1] != "blob":
-                    raise SnapshotError(f"failed to read blob for {path}: {header!r}")
-                size = int(parts[2])
-                data = proc.stdout.read(size)
-                proc.stdout.read(1)  # trailing LF
-                self._blob_cache[path] = data
+            writer = threading.Thread(target=_feed_stdin, args=(proc.stdin,), daemon=True)
+            writer.start()
+            try:
+                for path in missing:
+                    header = proc.stdout.readline()
+                    if not header:
+                        raise SnapshotError(f"unexpected EOF from git cat-file --batch reading {path}")
+                    parts = header.decode("ascii").strip().split(" ")
+                    if len(parts) < 3 or parts[1] != "blob":
+                        raise SnapshotError(f"failed to read blob for {path}: {header!r}")
+                    size = int(parts[2])
+                    data = proc.stdout.read(size)
+                    proc.stdout.read(1)  # trailing LF
+                    self._blob_cache[path] = data
+            except Exception:
+                proc.kill()
+                writer.join()
+                raise
+            writer.join()
             stderr_text = proc.stderr.read().decode("utf-8", errors="replace").strip()
             code = proc.wait()
             if code != 0:
                 raise SnapshotError(stderr_text or "git cat-file --batch failed")
+
+    def normalize_path_filter(self, raw: str | Path) -> str:
+        return _relative_to_root(self.repo, raw, allow_lexical_relative=True)
 
     def read_bytes(self, path: str) -> bytes:
         if path not in self._path_to_oid:
@@ -142,8 +191,11 @@ class WorktreeSnapshot:
         try:
             resolved.relative_to(self.root)
         except ValueError as exc:
-            raise SnapshotError(f"path {rel_or_abs} escapes worktree root {self.root}") from exc
+            raise SnapshotError(f"path {rel_or_abs} is outside target {self.root}") from exc
         return resolved
+
+    def normalize_path_filter(self, raw: str | Path) -> str:
+        return _relative_to_root(self.root, raw, allow_lexical_relative=False)
 
     def preload(self, paths: Sequence[str]) -> None:
         return None

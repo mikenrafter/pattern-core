@@ -1,6 +1,7 @@
 """Tests for scanning, path and line filtering, and model-handoff formatting."""
 
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -8,7 +9,7 @@ from pattern_core.handoff import format_model_handoff
 from pattern_core.languages import parse_source
 from pattern_core.registry import load_registry
 from pattern_core.scanner import match_file, scan
-from pattern_core.snapshots import WorktreeSnapshot
+from pattern_core.snapshots import GitSnapshot, SnapshotError, WorktreeSnapshot
 
 
 class ScannerAndHandoffTests(unittest.TestCase):
@@ -71,6 +72,55 @@ class ScannerAndHandoffTests(unittest.TestCase):
             )
             self.assertTrue(line_filtered.matches)
             self.assertTrue(all(m.line <= 6 <= m.end_line for m in line_filtered.matches))
+
+    def test_scan_normalizes_absolute_paths_inside_target_and_rejects_outside_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            outside = Path(tmp) / "outside"
+            (root / "lib").mkdir(parents=True)
+            outside.mkdir()
+            (root / "lib" / "a.py").write_text(
+                "def run(items):\n    for item in items:\n        tick()\n",
+                encoding="utf-8",
+            )
+            (outside / "b.py").write_text(
+                "def run(items):\n    for item in items:\n        tick()\n",
+                encoding="utf-8",
+            )
+            subprocess.check_output(["git", "-C", str(root), "init", "-b", "main"], stderr=subprocess.PIPE)
+            subprocess.check_output(["git", "-C", str(root), "add", "."], stderr=subprocess.PIPE)
+            subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.com",
+                    "commit",
+                    "-m",
+                    "init",
+                ],
+                stderr=subprocess.PIPE,
+            )
+
+            wt = WorktreeSnapshot(root)
+            rel_wt = scan(wt, self.registry, paths=["lib"])
+            abs_wt = scan(wt, self.registry, paths=[str(root / "lib")])
+            self.assertEqual(len(rel_wt.matches), 1)
+            self.assertEqual(abs_wt.matches, rel_wt.matches)
+
+            git_snap = GitSnapshot(root, "HEAD")
+            rel_git = scan(git_snap, self.registry, paths=["lib"])
+            abs_git = scan(git_snap, self.registry, paths=[str(root / "lib")])
+            self.assertEqual(abs_git.matches, rel_git.matches)
+
+            for snap in (wt, git_snap):
+                with self.assertRaises(SnapshotError):
+                    scan(snap, self.registry, paths=[str(outside)])
+                with self.assertRaises(SnapshotError):
+                    scan(snap, self.registry, paths=["../outside"])
 
     def test_format_model_handoff_payload_shape(self):
         src = (

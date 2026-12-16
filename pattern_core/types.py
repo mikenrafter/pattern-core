@@ -43,6 +43,7 @@ class Comment:
     end_line: int
     column: int
     text: str
+    standalone: bool = True
 
 
 @dataclass(frozen=True)

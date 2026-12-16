@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from jsonschema import Draft202012Validator
 
+from .languages import ensure_grammars_registered, smoke_root_for
 from .types import (
     Advisory,
     PatternRecord,
@@ -47,6 +48,51 @@ def _fix_hint(err: Any) -> str:
     if v == "oneOf":
         return "supply exactly one valid matcher shape (pattern, rule, variants, or declared_only)"
     return "adjust the value to satisfy pattern.schema.json"
+
+
+def _single_config(spec: dict[str, Any]) -> dict[str, Any]:
+    rule = {"pattern": spec["pattern"]} if "pattern" in spec else spec["rule"]
+    cfg: dict[str, Any] = {"rule": rule}
+    if "constraints" in spec:
+        cfg["constraints"] = spec["constraints"]
+    if "utils" in spec:
+        cfg["utils"] = spec["utils"]
+    return cfg
+
+
+def matcher_configs(matcher: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    if matcher.get("declared_only") is True:
+        return []
+    if "variants" in matcher:
+        return [(variant["id"], _single_config(variant)) for variant in matcher["variants"]]
+    return [("default", _single_config(matcher))]
+
+
+def _matcher_fix_hint(lang: str, detail: str) -> str:
+    lower = detail.lower()
+    if "kind" in lower and "invalid" in lower:
+        return f"check tree-sitter node kind names for {lang!r}"
+    if "regex" in lower:
+        return "fix the regular expression syntax in the matcher rule"
+    if "unknown field" in lower:
+        return "use valid ast-grep rule keys (pattern, kind, regex, has, inside, all, any, not)"
+    return f"fix the ast-grep matcher rule for {lang!r}"
+
+
+def _compile_matcher(lang: str, matcher: dict[str, Any], source_label: str) -> list[str]:
+    if lang == "dart_tq" and "dart_tq" not in ensure_grammars_registered():
+        return []
+    root = smoke_root_for(lang)
+    problems: list[str] = []
+    for variant_id, cfg in matcher_configs(matcher):
+        try:
+            root.find_all(config=cfg)
+        except Exception as exc:
+            lines = [ln.strip() for ln in str(exc).splitlines() if ln.strip()]
+            detail = lines[-1] if lines else str(exc)
+            loc = f"matchers.{lang}" if variant_id == "default" else f"matchers.{lang}.variants[{variant_id}]"
+            problems.append(f"{source_label}: {loc}: {detail} (fix: {_matcher_fix_hint(lang, detail)})")
+    return problems
 
 
 def _validate_record(raw: Any, source_label: str) -> list[str]:
@@ -101,6 +147,11 @@ def _validate_record(raw: Any, source_label: str) -> list[str]:
                         f"{source_label}: examples.{lang}.non_match is required for polarity 'good' "
                         "(fix: add at least one counterexample)"
                     )
+
+    if not problems and isinstance(matchers, dict):
+        for lang, matcher in matchers.items():
+            if isinstance(matcher, dict) and matcher.get("declared_only") is not True:
+                problems.extend(_compile_matcher(lang, matcher, source_label))
     return problems
 
 

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -62,6 +63,60 @@ class SnapshotTests(unittest.TestCase):
 
             link_snap = WorktreeSnapshot(root, paths=["lib/link.dart"])
             self.assertEqual(link_snap.paths, frozenset())
+
+    def test_git_snapshot_preload_completes_for_many_files_without_deadlock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            run_git(repo, "init", "-b", "main")
+            blob_content = b"def run(items):\n    for x in items:\n        print(x)\n" * 2
+            blob_oid = subprocess.check_output(
+                ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
+                input=blob_content,
+            ).decode().strip()
+            count = 2500
+            tree_entries = "".join(
+                f"100644 blob {blob_oid}\tm{i}.py\n" for i in range(count)
+            ).encode("ascii")
+            tree_oid = subprocess.check_output(
+                ["git", "-C", str(repo), "mktree"],
+                input=tree_entries,
+            ).decode().strip()
+            commit_oid = subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    str(repo),
+                    "-c",
+                    "user.name=Test User",
+                    "-c",
+                    "user.email=test@example.com",
+                    "commit-tree",
+                    tree_oid,
+                    "-m",
+                    "many files",
+                ],
+            ).decode().strip()
+            run_git(repo, "update-ref", "HEAD", commit_oid)
+
+            script = (
+                "import sys; "
+                "from pattern_core.snapshots import GitSnapshot; "
+                "s = GitSnapshot(sys.argv[1], 'HEAD'); "
+                "paths = sorted(s.paths); "
+                "s.preload(paths); "
+                "print(len(paths), len(s.read_bytes(paths[-1])))"
+            )
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", script, str(repo)],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=True,
+                )
+            except subprocess.TimeoutExpired as exc:
+                self.fail(f"GitSnapshot.preload deadlocked on {count} files after {exc.timeout}s")
+            self.assertEqual(proc.stdout.strip(), f"{count} {len(blob_content)}")
 
 
 if __name__ == "__main__":

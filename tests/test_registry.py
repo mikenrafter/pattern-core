@@ -161,6 +161,18 @@ class RegistryTests(unittest.TestCase):
             with self.assertRaises(PatternValidationError):
                 load_registry(builtin=False, project=bundle)
 
+    def test_invalid_node_kind_fails_at_load_with_fix_hint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_file = Path(tmp) / "typo.json"
+            bad_pat = sample_pattern("proj.typo-kind")
+            bad_pat["matchers"] = {"python": {"rule": {"kind": "for_statment"}}}
+            bad_file.write_text(json.dumps(bad_pat), encoding="utf-8")
+            with self.assertRaises(PatternValidationError) as ctx:
+                load_registry(builtin=False, project=bad_file)
+            msg = str(ctx.exception)
+            self.assertIn("for_statment", msg)
+            self.assertIn("(fix:", msg)
+
 
 if __name__ == "__main__":
     unittest.main()

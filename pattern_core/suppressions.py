@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 import json
 from pathlib import Path
 import re
-from typing import Any
 
 from .registry import PatternRegistry
-from .types import Comment, ConfigError, Diagnostic, Level, Match
+from .types import Comment, ConfigError, Diagnostic, Match
 
 
 _VALID_LEVELS = frozenset({"off", "error", "advisory", "info"})
@@ -43,7 +42,6 @@ def _glob_matches(path: str, pattern: str) -> bool:
 @dataclass(frozen=True)
 class AllowConfig:
     exclude_globs: tuple[str, ...] = ()
-    lexicon_files: tuple[str, ...] = ("docs/lexicon.md", "LEXICON.md")
     rule_levels: dict[str, str] | None = None
     rule_reasons: dict[str, str] | None = None
     allow_paths: dict[str, tuple[str, ...]] | None = None
@@ -58,7 +56,7 @@ class AllowConfig:
         if not isinstance(raw, dict) or raw.get("schema") != 1:
             raise ConfigError(f"{p}: config must be a JSON object with schema=1")
 
-        allowed_top = {"schema", "exclude_globs", "lexicon_files", "rules", "allow_paths"}
+        allowed_top = {"schema", "exclude_globs", "rules", "allow_paths"}
         unknown = set(raw.keys()) - allowed_top
         if unknown:
             raise ConfigError(f"{p}: unexpected config keys {sorted(unknown)}")
@@ -66,10 +64,6 @@ class AllowConfig:
         exclude = tuple(raw.get("exclude_globs", ()))
         if not all(isinstance(g, str) and g for g in exclude):
             raise ConfigError(f"{p}: exclude_globs must contain non-empty strings")
-
-        lexicons = tuple(raw.get("lexicon_files", ("docs/lexicon.md", "LEXICON.md")))
-        if not all(isinstance(f, str) and f for f in lexicons):
-            raise ConfigError(f"{p}: lexicon_files must contain non-empty strings")
 
         rule_levels: dict[str, str] = {}
         rule_reasons: dict[str, str] = {}
@@ -102,7 +96,6 @@ class AllowConfig:
 
         return cls(
             exclude_globs=exclude,
-            lexicon_files=lexicons,
             rule_levels=rule_levels,
             rule_reasons=rule_reasons,
             allow_paths=allow_paths,
@@ -135,6 +128,7 @@ class InlineSuppression:
     line: int
     end_line: int
     prefix: str
+    standalone: bool = True
 
 
 def _parse_directives(
@@ -179,9 +173,10 @@ def _parse_directives(
                 )
             )
             continue
-        pattern_id = parts[0]
+        prefix = m.group("prefix")
+        raw_id = parts[0]
         reason = parts[1].strip() if len(parts) > 1 else ""
-        if pattern_id == "parse-error":
+        if raw_id == "parse-error":
             diagnostics.append(
                 Diagnostic(
                     code="invalid-suppression",
@@ -192,6 +187,7 @@ def _parse_directives(
                 )
             )
             continue
+        pattern_id = f"tq.{raw_id}" if (prefix == "tq" and "." not in raw_id) else raw_id
         if pattern_id not in registry:
             diagnostics.append(
                 Diagnostic(
@@ -224,7 +220,8 @@ def _parse_directives(
                 reason=reason,
                 line=comment.line,
                 end_line=comment.end_line,
-                prefix=m.group("prefix"),
+                prefix=prefix,
+                standalone=comment.standalone,
             )
         )
 
@@ -251,24 +248,26 @@ def apply_suppressions(
             level_override = allow_config.level_override(match.pattern_id)
             if level_override == "off":
                 reason = allow_config.rule_reason(match.pattern_id) or "disabled by .pattern-core.json"
-                suppressed.append(_with_suppression(match, reason))
+                suppressed.append(replace(match, suppression_reason=reason))
                 continue
             if allow_config.is_path_allowed(match.pattern_id, path):
-                suppressed.append(_with_suppression(match, f"allowed by .pattern-core.json allow_paths for {path}"))
+                suppressed.append(
+                    replace(match, suppression_reason=f"allowed by .pattern-core.json allow_paths for {path}")
+                )
                 continue
             if level_override in ("error", "advisory", "info"):
-                match = _with_level(match, level_override)  # type: ignore[arg-type]
+                match = replace(match, level=level_override)  # type: ignore[arg-type]
 
         matched_idx = None
         for idx, directive in enumerate(valid_directives):
             if directive.pattern_id != match.pattern_id:
                 continue
-            if directive.line == match.line or directive.end_line == match.line - 1:
+            if directive.line == match.line or (directive.standalone and directive.end_line == match.line - 1):
                 matched_idx = idx
                 break
         if matched_idx is not None:
             used_indices.add(matched_idx)
-            suppressed.append(_with_suppression(match, valid_directives[matched_idx].reason))
+            suppressed.append(replace(match, suppression_reason=valid_directives[matched_idx].reason))
         else:
             kept.append(match)
 
@@ -285,49 +284,3 @@ def apply_suppressions(
             )
 
     return kept, suppressed, diagnostics
-
-
-def _with_suppression(match: Match, reason: str) -> Match:
-    return Match(
-        pattern_id=match.pattern_id,
-        pattern_version=match.pattern_version,
-        name=match.name,
-        domain=match.domain,
-        polarity=match.polarity,
-        level=match.level,
-        language=match.language,
-        dictionary=match.dictionary,
-        source=match.source,
-        variant=match.variant,
-        path=match.path,
-        line=match.line,
-        end_line=match.end_line,
-        text=match.text,
-        captures=match.captures,
-        roles=match.roles,
-        anchor=match.anchor,
-        suppression_reason=reason,
-    )
-
-
-def _with_level(match: Match, level: Level) -> Match:
-    return Match(
-        pattern_id=match.pattern_id,
-        pattern_version=match.pattern_version,
-        name=match.name,
-        domain=match.domain,
-        polarity=match.polarity,
-        level=level,
-        language=match.language,
-        dictionary=match.dictionary,
-        source=match.source,
-        variant=match.variant,
-        path=match.path,
-        line=match.line,
-        end_line=match.end_line,
-        text=match.text,
-        captures=match.captures,
-        roles=match.roles,
-        anchor=match.anchor,
-        suppression_reason=match.suppression_reason,
-    )

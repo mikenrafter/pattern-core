@@ -76,28 +76,27 @@
             "has": {
               "field": "body",
               "kind": "block",
-              "all": [
-                {
-                  "has": {
-                    "kind": "expression_statement",
-                    "has": {
-                      "any": [
-                        { "pattern": "$IDX++" },
-                        { "pattern": "++$IDX" },
-                        { "pattern": "$IDX += 1" }
-                      ]
-                    }
-                  }
-                },
-                {
-                  "not": {
-                    "has": {
-                      "kind": "continue_statement",
-                      "stopBy": "end"
-                    }
-                  }
+              "has": {
+                "kind": "expression_statement",
+                "has": {
+                  "any": [
+                    { "pattern": "$IDX++" },
+                    { "pattern": "++$IDX" },
+                    { "pattern": "$IDX += 1" }
+                  ]
                 }
-              ]
+              }
+            }
+          },
+          {
+            "not": {
+              "has": {
+                "field": "body",
+                "has": {
+                  "kind": "continue_statement",
+                  "stopBy": "end"
+                }
+              }
             }
           }
         ]
@@ -153,43 +152,42 @@
             "has": {
               "field": "body",
               "kind": "block",
-              "all": [
-                {
-                  "has": {
-                    "kind": "expression_statement",
-                    "has": {
-                      "any": [
-                        {
-                          "pattern": {
-                            "context": "void _() { $IDX++; }",
-                            "selector": "postfix_expression"
-                          }
-                        },
-                        {
-                          "pattern": {
-                            "context": "void _() { ++$IDX; }",
-                            "selector": "unary_expression"
-                          }
-                        },
-                        {
-                          "pattern": {
-                            "context": "void _() { $IDX += 1; }",
-                            "selector": "assignment_expression"
-                          }
-                        }
-                      ]
+              "has": {
+                "kind": "expression_statement",
+                "has": {
+                  "any": [
+                    {
+                      "pattern": {
+                        "context": "void _() { $IDX++; }",
+                        "selector": "postfix_expression"
+                      }
+                    },
+                    {
+                      "pattern": {
+                        "context": "void _() { ++$IDX; }",
+                        "selector": "unary_expression"
+                      }
+                    },
+                    {
+                      "pattern": {
+                        "context": "void _() { $IDX += 1; }",
+                        "selector": "assignment_expression"
+                      }
                     }
-                  }
-                },
-                {
-                  "not": {
-                    "has": {
-                      "kind": "continue_statement",
-                      "stopBy": "end"
-                    }
-                  }
+                  ]
                 }
-              ]
+              }
+            }
+          },
+          {
+            "not": {
+              "has": {
+                "field": "body",
+                "has": {
+                  "kind": "continue_statement",
+                  "stopBy": "end"
+                }
+              }
             }
           }
         ]
@@ -222,24 +220,23 @@
             "has": {
               "field": "body",
               "kind": "block",
-              "all": [
-                {
-                  "has": {
-                    "kind": "expression_statement",
-                    "has": {
-                      "pattern": "$IDX += 1"
-                    }
-                  }
-                },
-                {
-                  "not": {
-                    "has": {
-                      "kind": "continue_statement",
-                      "stopBy": "end"
-                    }
-                  }
+              "has": {
+                "kind": "expression_statement",
+                "has": {
+                  "pattern": "$IDX += 1"
                 }
-              ]
+              }
+            }
+          },
+          {
+            "not": {
+              "has": {
+                "field": "body",
+                "has": {
+                  "kind": "continue_statement",
+                  "stopBy": "end"
+                }
+              }
             }
           }
         ]
@@ -265,6 +262,9 @@
       "good": [
         {
           "code": "class Demo {\n  void run(List<String> xs) {\n    for (int i = 0; i < xs.size(); i++) {\n      work(xs.get(i));\n    }\n  }\n}\n"
+        },
+        {
+          "code": "class Demo {\n  void runSkippingNulls(List<String> xs) {\n    int i = 0;\n    while (i < xs.size()) {\n      if (xs.get(i) == null) {\n        i += 2;\n        continue;\n      }\n      work(xs.get(i));\n      i++;\n    }\n  }\n}\n"
         }
       ]
     },
@@ -281,6 +281,9 @@
       "good": [
         {
           "code": "void run(List<String> xs) {\n  for (var i = 0; i < xs.length; i++) {\n    work(xs[i]);\n  }\n}\n"
+        },
+        {
+          "code": "void runSkippingEmpty(List<String> xs) {\n  var i = 0;\n  while (i < xs.length) {\n    if (xs[i].isEmpty) {\n      i += 2;\n      continue;\n    }\n    work(xs[i]);\n    i++;\n  }\n}\n"
         }
       ]
     },
@@ -297,6 +300,9 @@
       "good": [
         {
           "code": "def run(xs):\n    for x in xs:\n        work(x)\n"
+        },
+        {
+          "code": "def run_skipping_empty(xs):\n    i = 0\n    while i < len(xs):\n        if not xs[i]:\n            i += 2\n            continue\n        work(xs[i])\n        i += 1\n"
         }
       ]
     }

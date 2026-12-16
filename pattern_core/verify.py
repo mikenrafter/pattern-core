@@ -35,7 +35,11 @@ def _verify_single_language(
 
     for idx, sample in enumerate(positives):
         code = sample["code"]
-        parsed = parse_source(code, language, path=f"{pattern.id}:{language}:{pos_key}[{idx}]")
+        try:
+            parsed = parse_source(code, language, path=f"{pattern.id}:{language}:{pos_key}[{idx}]")
+        except Exception as exc:
+            failures.append(VerificationFailure(pattern.id, language, f"matcher/grammar error: {exc}"))
+            return failures
         if parsed.parse_errors:
             failures.append(
                 VerificationFailure(
@@ -45,7 +49,11 @@ def _verify_single_language(
                 )
             )
             continue
-        result = match_file(parsed, single_registry)
+        try:
+            result = match_file(parsed, single_registry)
+        except Exception as exc:
+            failures.append(VerificationFailure(pattern.id, language, f"matcher error: {exc}"))
+            return failures
         if not result.matches:
             failures.append(
                 VerificationFailure(
@@ -84,7 +92,11 @@ def _verify_single_language(
 
     for idx, sample in enumerate(negatives):
         code = sample["code"]
-        parsed = parse_source(code, language, path=f"{pattern.id}:{language}:{neg_key}[{idx}]")
+        try:
+            parsed = parse_source(code, language, path=f"{pattern.id}:{language}:{neg_key}[{idx}]")
+        except Exception as exc:
+            failures.append(VerificationFailure(pattern.id, language, f"matcher/grammar error: {exc}"))
+            return failures
         if parsed.parse_errors:
             failures.append(
                 VerificationFailure(
@@ -94,7 +106,11 @@ def _verify_single_language(
                 )
             )
             continue
-        result = match_file(parsed, single_registry)
+        try:
+            result = match_file(parsed, single_registry)
+        except Exception as exc:
+            failures.append(VerificationFailure(pattern.id, language, f"matcher error: {exc}"))
+            return failures
         if result.matches:
             lines = [m.line for m in result.matches]
             failures.append(

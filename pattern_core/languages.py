@@ -89,15 +89,23 @@ def _has_parse_errors(root: Any) -> tuple[ParseErrorSpan, ...]:
     return tuple(errors)
 
 
-def _extract_comments(root: Any, comment_kinds: tuple[str, ...]) -> tuple[Comment, ...]:
+def _extract_comments(root: Any, comment_kinds: tuple[str, ...], source: str) -> tuple[Comment, ...]:
     if not comment_kinds:
         return ()
     rule = {"kind": comment_kinds[0]} if len(comment_kinds) == 1 else {"any": [{"kind": k} for k in comment_kinds]}
+    lines = source.splitlines()
     found: list[Comment] = []
     for node in root.find_all(config={"rule": rule}):
+        span = node.range()
         start, end = line_range(node)
-        col = node.range().start.column + 1
-        found.append(Comment(line=start, end_line=end, column=col, text=node.text()))
+        col = span.start.column + 1
+        start_line = lines[start - 1] if 1 <= start <= len(lines) else ""
+        end_idx = span.end.line if span.end.column != 0 else max(0, span.end.line - 1)
+        end_line = lines[end_idx] if 0 <= end_idx < len(lines) else ""
+        before = start_line[: span.start.column]
+        after = "" if span.end.column == 0 else end_line[span.end.column :]
+        standalone = not before.strip() and not after.strip()
+        found.append(Comment(line=start, end_line=end, column=col, text=node.text(), standalone=standalone))
     found.sort(key=lambda c: (c.line, c.column))
     return tuple(found)
 
@@ -511,7 +519,7 @@ _SUFFIX_MAP: dict[str, str] = {
     for suffix in spec.suffixes
 }
 
-_VERIFIED_LANGUAGES: set[str] = set()
+_SMOKE_ROOTS: dict[str, Any] = {}
 
 
 def supported_languages() -> tuple[str, ...]:
@@ -548,9 +556,9 @@ def ensure_grammars_registered() -> dict[str, str]:
     return registered
 
 
-def _ensure_smoke_checked(spec: LanguageSpec) -> None:
-    if spec.name in _VERIFIED_LANGUAGES:
-        return
+def _ensure_smoke_checked(spec: LanguageSpec) -> Any:
+    if spec.name in _SMOKE_ROOTS:
+        return _SMOKE_ROOTS[spec.name]
     registered = ensure_grammars_registered()
     if spec.name == "dart_tq" and "dart_tq" not in registered:
         raise GrammarMismatchError(
@@ -562,14 +570,19 @@ def _ensure_smoke_checked(spec: LanguageSpec) -> None:
     except (ValueError, RuntimeError) as exc:
         raise GrammarMismatchError(f"Failed to initialize grammar for {spec.name!r}: {exc}") from exc
     spec.smoke_check(smoke_root)
-    _VERIFIED_LANGUAGES.add(spec.name)
+    _SMOKE_ROOTS[spec.name] = smoke_root
+    return smoke_root
+
+
+def smoke_root_for(language: str) -> Any:
+    return _ensure_smoke_checked(language_spec(language))
 
 
 def parse_source(source: str, language: str, *, path: str = "<memory>") -> ParsedFile:
     spec = language_spec(language)
     _ensure_smoke_checked(spec)
     root = SgRoot(source, spec.ast_grep_language).root()
-    comments = _extract_comments(root, spec.comment_kinds)
+    comments = _extract_comments(root, spec.comment_kinds, source)
     parse_errors = _has_parse_errors(root)
     return ParsedFile(
         path=path,

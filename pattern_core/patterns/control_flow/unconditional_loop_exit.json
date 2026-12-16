@@ -153,6 +153,9 @@
       "good": [
         {
           "code": "class Demo {\n  String firstValid(List<String> items) {\n    for (String s : items) {\n      if (s != null) return s;\n    }\n    return null;\n  }\n}\n"
+        },
+        {
+          "code": "class Demo {\n  String firstValidSkippingNulls(List<String> items) {\n    for (String s : items) {\n      if (s == null) continue;\n      return s;\n    }\n    return null;\n  }\n}\n"
         }
       ]
     },
@@ -165,7 +168,10 @@
       ],
       "good": [
         {
-          "code": "int? firstLatency(List<Cmd> commands, int first) {\n  if (commands.isNotEmpty) {\n    final c = commands.first;\n    if (c.written && c.writtenMs != null) return first - c.writtenMs!;\n  }\n  return null;\n}\n"
+          "code": "int? firstLatency(List<Cmd> commands, int first) {\n  for (final c in commands) {\n    if (c.written && c.writtenMs != null) return first - c.writtenMs!;\n  }\n  return null;\n}\n"
+        },
+        {
+          "code": "int? firstLatencySkippingPending(List<Cmd> commands, int first) {\n  for (final c in commands) {\n    if (!c.written || c.writtenMs == null) continue;\n    return first - c.writtenMs!;\n  }\n  return null;\n}\n"
         }
       ]
     },
@@ -179,6 +185,9 @@
       "good": [
         {
           "code": "def first_valid(items):\n    for x in items:\n        if x:\n            return x\n    return None\n"
+        },
+        {
+          "code": "def first_valid_skipping_empty(items):\n    for x in items:\n        if not x:\n            continue\n        return x\n    return None\n"
         }
       ]
     }

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from dataclasses import asdict, is_dataclass
 import json
 from pathlib import Path
 import sys
-from typing import Sequence
+from typing import Any, Sequence
 
 from .handoff import format_model_handoff
 from .languages import language_for_path, language_spec
@@ -38,52 +39,49 @@ def _load_from_args(args: argparse.Namespace):
     )
 
 
-def _match_to_dict(m: Match) -> dict:
-    return {
-        "pattern_id": m.pattern_id,
-        "pattern_version": m.pattern_version,
-        "name": m.name,
-        "domain": m.domain,
-        "polarity": m.polarity,
-        "level": m.level,
-        "language": m.language,
-        "dictionary": m.dictionary,
-        "source": m.source,
-        "variant": m.variant,
-        "path": m.path,
-        "line": m.line,
-        "end_line": m.end_line,
-        "text": m.text,
-        "captures": m.captures,
-        "anchor": None
-        if m.anchor is None
-        else {
-            "kind": m.anchor.kind,
-            "owner": m.anchor.owner,
-            "name": m.anchor.name,
-            "fingerprint": m.anchor.fingerprint,
-        },
-        "suppression_reason": m.suppression_reason,
-    }
+def _to_json(value: Any) -> Any:
+    if isinstance(value, Match):
+        data = asdict(value)
+        data.pop("roles", None)
+        if value.anchor is not None:
+            data["anchor"] = {
+                "kind": value.anchor.kind,
+                "owner": value.anchor.owner,
+                "name": value.anchor.name,
+                "fingerprint": value.anchor.fingerprint,
+            }
+        return data
+    if is_dataclass(value) and not isinstance(value, type):
+        return asdict(value)
+    if isinstance(value, (list, tuple)):
+        return [_to_json(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _to_json(v) for k, v in value.items()}
+    return value
+
+
+def _print_json(payload: Any) -> None:
+    print(json.dumps(_to_json(payload), indent=2))
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
     registry = _load_from_args(args)
     if args.json:
-        payload = [
-            {
-                "id": p.id,
-                "version": p.version,
-                "name": p.name,
-                "domain": p.domain,
-                "polarity": p.polarity,
-                "default_level": p.default_level,
-                "languages": sorted(p.matchers.keys()),
-                "dictionary": p.dictionary,
-            }
-            for p in registry.patterns
-        ]
-        print(json.dumps(payload, indent=2))
+        _print_json(
+            [
+                {
+                    "id": p.id,
+                    "version": p.version,
+                    "name": p.name,
+                    "domain": p.domain,
+                    "polarity": p.polarity,
+                    "default_level": p.default_level,
+                    "languages": sorted(p.matchers.keys()),
+                    "dictionary": p.dictionary,
+                }
+                for p in registry.patterns
+            ]
+        )
         return 0
     for p in registry.patterns:
         langs = ",".join(sorted(p.matchers.keys()))
@@ -97,19 +95,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     registry = _load_from_args(args)
     report = verify_registry(registry, languages=args.languages)
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "ok": report.ok,
-                    "checked": report.checked,
-                    "failures": [
-                        {"pattern_id": f.pattern_id, "language": f.language, "detail": f.detail}
-                        for f in report.failures
-                    ],
-                },
-                indent=2,
-            )
-        )
+        _print_json({"ok": report.ok, "checked": report.checked, "failures": report.failures})
     elif report.ok:
         print(f"OK: verified {report.checked} pattern-language matchers across {len(registry.patterns)} patterns.")
     else:
@@ -139,26 +125,14 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     )
 
     if args.format == "json":
-        print(
-            json.dumps(
-                {
-                    "matches": [_match_to_dict(m) for m in result.matches],
-                    "suppressed": [_match_to_dict(m) for m in result.suppressed],
-                    "diagnostics": [
-                        {
-                            "code": d.code,
-                            "level": d.level,
-                            "path": d.path,
-                            "line": d.line,
-                            "message": d.message,
-                        }
-                        for d in result.diagnostics
-                    ],
-                    "skipped": [{"path": s.path, "reason": s.reason} for s in result.skipped],
-                    "counts": dict(Counter(m.pattern_id for m in result.matches)),
-                },
-                indent=2,
-            )
+        _print_json(
+            {
+                "matches": result.matches,
+                "suppressed": result.suppressed,
+                "diagnostics": result.diagnostics,
+                "skipped": result.skipped,
+                "counts": dict(Counter(m.pattern_id for m in result.matches)),
+            }
         )
     elif args.format == "handoff":
         lines_cache: dict[str, list[str]] = {}
@@ -176,19 +150,13 @@ def _cmd_scan(args: argparse.Namespace) -> int:
                     context_lines=args.context_lines,
                 )
             )
-        print(
-            json.dumps(
-                {
-                    "schema": 1,
-                    "handoffs": handoffs,
-                    "suppressed_count": len(result.suppressed),
-                    "diagnostics": [
-                        {"code": d.code, "level": d.level, "path": d.path, "line": d.line, "message": d.message}
-                        for d in result.diagnostics
-                    ],
-                },
-                indent=2,
-            )
+        _print_json(
+            {
+                "schema": 1,
+                "handoffs": handoffs,
+                "suppressed_count": len(result.suppressed),
+                "diagnostics": result.diagnostics,
+            }
         )
     else:
         for m in result.matches:
@@ -243,3 +211,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except PatternCoreError as exc:
         print(f"pattern-core: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:
+        print(f"pattern-core: internal error: {exc}", file=sys.stderr)
+        return 3

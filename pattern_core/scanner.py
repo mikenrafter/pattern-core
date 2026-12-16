@@ -13,7 +13,7 @@ from .languages import (
     line_range,
     parse_source,
 )
-from .registry import PatternRegistry
+from .registry import PatternRegistry, matcher_configs
 from .snapshots import GitSnapshot, WorktreeSnapshot
 from .suppressions import AllowConfig, apply_suppressions
 from .types import (
@@ -21,6 +21,7 @@ from .types import (
     Match,
     ParsedFile,
     PatternRecord,
+    PatternValidationError,
     ScanResult,
     SkippedFile,
     SnapshotError,
@@ -53,27 +54,6 @@ def _metavariables_in(config: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     return tuple(dict.fromkeys(found))
 
 
-def _matcher_configs(matcher: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    if matcher.get("declared_only") is True:
-        return []
-    if "variants" in matcher:
-        configs: list[tuple[str, dict[str, Any]]] = []
-        for variant in matcher["variants"]:
-            configs.append((variant["id"], _single_config(variant)))
-        return configs
-    return [("default", _single_config(matcher))]
-
-
-def _single_config(spec: dict[str, Any]) -> dict[str, Any]:
-    rule = {"pattern": spec["pattern"]} if "pattern" in spec else spec["rule"]
-    cfg: dict[str, Any] = {"rule": rule}
-    if "constraints" in spec:
-        cfg["constraints"] = spec["constraints"]
-    if "utils" in spec:
-        cfg["utils"] = spec["utils"]
-    return cfg
-
-
 def _extract_captures(
     node: Any,
     metavars: tuple[tuple[str, str], ...],
@@ -104,12 +84,17 @@ def _match_pattern(
         return []
     role_names = {r.name for r in pattern.roles}
     out: list[Match] = []
-    for variant_id, cfg in _matcher_configs(matcher):
+    for variant_id, cfg in matcher_configs(matcher):
         metavars = _metavariables_in(cfg)
         try:
             nodes = parsed.root.find_all(config=cfg)
-        except (ValueError, RuntimeError) as exc:
-            raise ValueError(f"{pattern.dictionary} pattern {pattern.id} ({parsed.language}): {exc}") from exc
+        except Exception as exc:
+            raise PatternValidationError(
+                [
+                    f"{pattern.source}: matchers.{parsed.language}: invalid matcher for {pattern.id}: {exc} "
+                    f"(fix: check tree-sitter node kinds and ast-grep rule syntax for {parsed.language!r})"
+                ]
+            ) from exc
         for node in nodes:
             start, end = line_range(node)
             captures, role_spans = _extract_captures(node, metavars)
@@ -206,13 +191,14 @@ def scan(
     allow_config: AllowConfig | None = None,
     legacy_prefixes: Sequence[str] = ("tq",),
 ) -> ScanResult:
+    normalized_paths = tuple(target.normalize_path_filter(p) for p in paths) if paths is not None else None
     active_languages = {lang for p in registry.patterns for lang in p.matchers}
     all_paths = sorted(target.paths)
     selected: list[str] = []
     skipped: list[SkippedFile] = []
 
     for path in all_paths:
-        if paths is not None and not _matches_path_filter(path, paths):
+        if normalized_paths is not None and not _matches_path_filter(path, normalized_paths):
             continue
         if changed_lines is not None and path not in changed_lines:
             continue
