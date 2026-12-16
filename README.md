@@ -63,7 +63,7 @@ for (final item in items) { // pattern-core: allow cf.incidental-loop-iterator r
 
 A standalone comment on its own line suppresses a match on the same line or the immediately following line. An end-of-line comment after code suppresses only its own line.
 
-The `tq: allow` prefix is accepted as an alias for Test Quest rules. Under `tq: allow`, a bare rule name without a dot (for example `no-assert`) maps to `tq.<id>` (here `tq.no-assert`). Namespaced IDs such as `tq.no-assert` or `cf.incidental-loop-iterator` also work under `tq: allow`.
+With `scan --tq-alias`, the `tq: allow` prefix is also accepted, for Test Quest rules. Without the flag, `tq: allow` comments are ordinary comments: no `tq.*` patterns ship yet, so enabling it on a Test Quest repo reports each such comment as an unknown rule. Under `tq: allow`, a bare rule name without a dot (for example `no-assert`) maps to `tq.<id>` (here `tq.no-assert`). Namespaced IDs such as `tq.no-assert` or `cf.incidental-loop-iterator` also work under `tq: allow`.
 
 Suppression diagnostics follow three rules: `parse-error` cannot be suppressed, malformed or unknown allow comments emit an error-level `invalid-suppression` diagnostic, and allow comments that match nothing emit an advisory `unused-suppression` diagnostic.
 

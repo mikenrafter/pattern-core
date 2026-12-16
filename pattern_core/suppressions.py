@@ -235,7 +235,7 @@ def apply_suppressions(
     registry: PatternRegistry,
     *,
     allow_config: AllowConfig | None = None,
-    legacy_prefixes: Sequence[str] = ("tq",),
+    legacy_prefixes: Sequence[str] = (),
 ) -> tuple[list[Match], list[Match], list[Diagnostic]]:
     valid_directives, diagnostics = _parse_directives(comments, path, registry, legacy_prefixes)
     used_indices: set[int] = set()

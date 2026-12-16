@@ -122,6 +122,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         registry,
         paths=args.paths,
         allow_config=allow_config,
+        legacy_prefixes=("tq",) if args.tq_alias else (),
     )
 
     if args.format == "json":
@@ -197,6 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--config", type=Path, help="Path to .pattern-core.json config")
     p_scan.add_argument("--format", choices=["text", "json", "handoff"], default="text")
     p_scan.add_argument("--context-lines", type=int, default=5, help="Context lines for handoff snippets")
+    p_scan.add_argument("--tq-alias", action="store_true", help="Also read `tq: allow` comments (bare ids map to tq.<id>)")
     _add_registry_args(p_scan)
     p_scan.set_defaults(func=_cmd_scan)
 

@@ -37,7 +37,7 @@ class SuppressionTests(unittest.TestCase):
             "    for x in xs:  # tq: allow cf.incidental-loop-iterator legacy suppression stays valid\n"
             "        tick()\n"
         )
-        res_py = match_file(parse_source(py_alias, "python", path="a.py"), self.registry)
+        res_py = match_file(parse_source(py_alias, "python", path="a.py"), self.registry, legacy_prefixes=("tq",))
         self.assertEqual(res_py.matches, ())
         self.assertEqual(len(res_py.suppressed), 1)
         self.assertEqual(res_py.suppressed[0].suppression_reason, "legacy suppression stays valid")
@@ -221,7 +221,7 @@ class SuppressionTests(unittest.TestCase):
                 "    # tq: allow no-assert checks smoke execution path\n"
                 "    run()\n"
             )
-            res_bare = match_file(parse_source(bare_tq, "python", path="t.py"), reg)
+            res_bare = match_file(parse_source(bare_tq, "python", path="t.py"), reg, legacy_prefixes=("tq",))
             self.assertEqual(res_bare.matches, ())
             self.assertEqual(len(res_bare.suppressed), 1)
             self.assertEqual(res_bare.suppressed[0].pattern_id, "tq.no-assert")
@@ -232,7 +232,7 @@ class SuppressionTests(unittest.TestCase):
                 "    # tq: allow tq.no-assert explicit namespaced rule id\n"
                 "    run()\n"
             )
-            res_ns = match_file(parse_source(namespaced_tq, "python", path="t.py"), reg)
+            res_ns = match_file(parse_source(namespaced_tq, "python", path="t.py"), reg, legacy_prefixes=("tq",))
             self.assertEqual(res_ns.matches, ())
             self.assertEqual(len(res_ns.suppressed), 1)
             self.assertEqual(res_ns.diagnostics, ())
@@ -269,3 +269,21 @@ class SuppressionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TqAliasIsOptIn(unittest.TestCase):
+    # why: no tq.* patterns ship yet, so a Test Quest repo's `tq: allow` comments
+    # would all become error-level invalid suppressions and fail every scan.
+    # catches: the alias turned on by default.
+    def test_tq_allow_is_an_ordinary_comment_unless_the_alias_is_enabled(self):
+        registry = load_registry()
+        source = (
+            "def run(xs):\n"
+            "    # tq: allow no-assert smoke test has no assertion\n"
+            "    for x in xs:\n"
+            "        tick()\n"
+        )
+        res = match_file(parse_source(source, "python", path="a.py"), registry)
+        self.assertEqual(res.diagnostics, ())
+        self.assertEqual([m.pattern_id for m in res.matches], ["cf.incidental-loop-iterator"])
+

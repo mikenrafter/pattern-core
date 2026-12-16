@@ -129,7 +129,7 @@ def match_file(
     registry: PatternRegistry,
     *,
     allow_config: AllowConfig | None = None,
-    legacy_prefixes: Sequence[str] = ("tq",),
+    legacy_prefixes: Sequence[str] = (),
 ) -> ScanResult:
     diagnostics: list[Diagnostic] = [
         Diagnostic(
@@ -189,7 +189,7 @@ def scan(
     paths: Collection[str] | None = None,
     changed_lines: Mapping[str, set[int]] | None = None,
     allow_config: AllowConfig | None = None,
-    legacy_prefixes: Sequence[str] = ("tq",),
+    legacy_prefixes: Sequence[str] = (),
 ) -> ScanResult:
     normalized_paths = tuple(target.normalize_path_filter(p) for p in paths) if paths is not None else None
     active_languages = {lang for p in registry.patterns for lang in p.matchers}
