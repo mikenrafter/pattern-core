@@ -145,4 +145,4 @@ Built on [ast-grep-py](https://github.com/ast-grep/ast-grep-py) and [tree-sitter
 
 ## License
 
-Not yet licensed (no `LICENSE` file is present in this repository).
+MIT. See [LICENSE](LICENSE).

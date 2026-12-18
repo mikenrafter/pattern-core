@@ -7,6 +7,7 @@ name = "pattern-core"
 version = "0.1.0"
 description = "Shared AST scanner and curated pattern repository"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
     "ast-grep-py>=0.42.3",
     "jsonschema>=4.20,<5",
