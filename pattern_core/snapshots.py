@@ -54,7 +54,8 @@ def _run_git(repo: Path, *args: str) -> bytes:
 class GitSnapshot:
     """Reads immutable Git blobs for one resolved commit SHA without following symlinks."""
 
-    def __init__(self, repo: Path | str, revision: str) -> None:
+    def __init__(self, repo: Path | str, revision: str, *, include_unknown: bool = False) -> None:
+        self.include_unknown = include_unknown
         self.repo = Path(repo).resolve()
         self.revision = (
             _run_git(self.repo, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}")
@@ -75,7 +76,7 @@ class GitSnapshot:
             if kind != "blob" or mode == "120000":
                 continue
             path = path_bytes.decode("utf-8", errors="surrogateescape")
-            if language_for_path(path) is not None:
+            if self.include_unknown or language_for_path(path) is not None:
                 self._path_to_oid[path] = oid
 
     @cached_property
@@ -133,6 +134,10 @@ class GitSnapshot:
             if code != 0:
                 raise SnapshotError(stderr_text or "git cat-file --batch failed")
 
+    def release(self, paths: Sequence[str]) -> None:
+        for path in paths:
+            self._blob_cache.pop(path, None)
+
     def normalize_path_filter(self, raw: str | Path) -> str:
         return _relative_to_root(self.repo, raw, allow_lexical_relative=True)
 
@@ -147,7 +152,8 @@ class GitSnapshot:
 class WorktreeSnapshot:
     """Reads supported source files from a local working directory without following symlinks."""
 
-    def __init__(self, root: Path | str, paths: Sequence[Path | str] | None = None) -> None:
+    def __init__(self, root: Path | str, paths: Sequence[Path | str] | None = None, *, include_unknown: bool = False) -> None:
+        self.include_unknown = include_unknown
         self.root = Path(root).resolve()
         if not self.root.exists():
             raise SnapshotError(f"worktree path does not exist: {self.root}")
@@ -157,7 +163,7 @@ class WorktreeSnapshot:
     def paths(self) -> frozenset[str]:
         collected: set[str] = set()
         if self.root.is_file():
-            if not self.root.is_symlink() and language_for_path(self.root) is not None:
+            if not self.root.is_symlink() and (self.include_unknown or language_for_path(self.root) is not None):
                 collected.add(self.root.name)
             return frozenset(collected)
 
@@ -169,7 +175,7 @@ class WorktreeSnapshot:
                 continue
             if target.is_file():
                 rel = target.relative_to(self.root).as_posix()
-                if language_for_path(rel) is not None:
+                if self.include_unknown or language_for_path(rel) is not None:
                     collected.add(rel)
                 continue
             for dirpath, dirnames, filenames in os.walk(target, followlinks=False):
@@ -179,7 +185,7 @@ class WorktreeSnapshot:
                     if full.is_symlink():
                         continue
                     rel = full.relative_to(self.root).as_posix()
-                    if language_for_path(rel) is not None:
+                    if self.include_unknown or language_for_path(rel) is not None:
                         collected.add(rel)
         return frozenset(collected)
 
@@ -196,6 +202,9 @@ class WorktreeSnapshot:
 
     def normalize_path_filter(self, raw: str | Path) -> str:
         return _relative_to_root(self.root, raw, allow_lexical_relative=False)
+
+    def release(self, paths: Sequence[str]) -> None:
+        return None
 
     def preload(self, paths: Sequence[str]) -> None:
         return None

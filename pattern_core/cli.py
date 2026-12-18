@@ -177,9 +177,50 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return 1 if has_error else 0
 
 
+def _cmd_standards(args: argparse.Namespace) -> int:
+    from .standards import analyze, source_language
+
+    if args.stream:
+        for row in sys.stdin:
+            request = json.loads(row)
+            report = analyze(request['text'], request['language'], path=request.get('path', '<stdin>'))
+            print(json.dumps(_to_json(report)), flush=True)
+        return 0
+    snapshot = GitSnapshot(args.repo, args.rev, include_unknown=True) if args.rev else WorktreeSnapshot(args.repo, paths=args.paths or None, include_unknown=True)
+    paths = sorted(snapshot.paths)
+    if args.paths:
+        filters = [snapshot.normalize_path_filter(p) for p in args.paths]
+        paths = [p for p in paths if any(p == f or p.startswith(f.rstrip('/') + '/') for f in filters)]
+    reports = {}
+    failed = False
+    # Bound blob retention for repositories with many large source files.
+    for offset in range(0, len(paths), 64):
+        batch = paths[offset:offset + 64]
+        snapshot.preload(batch)
+        for path in batch:
+            blob = snapshot.read_bytes(path)
+            language = source_language(path, blob)
+            if language is None:
+                continue
+            source = language_spec(language).decode(blob)
+            report = analyze(source, language, path=path)
+            reports[path] = report
+            failed |= bool(report.errors)
+        snapshot.release(batch)
+    _print_json({'files': reports})
+    return 1 if failed else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pattern-core", description="Shared AST scanner and pattern repository")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_standards = sub.add_parser('standards', help='Classify Dart/Python declarations and physical lines')
+    p_standards.add_argument('--repo', type=Path, default=Path('.'))
+    p_standards.add_argument('--rev')
+    p_standards.add_argument('--stream', action='store_true', help='Read JSON text/language requests, one per line')
+    p_standards.add_argument('paths', nargs='*')
+    p_standards.set_defaults(func=_cmd_standards)
 
     p_list = sub.add_parser("list", help="List loaded patterns")
     _add_registry_args(p_list)
