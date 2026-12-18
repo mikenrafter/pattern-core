@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "failure.swallowed-error",
+  "version": 1,
+  "name": "Unexplained swallowed error",
+  "domain": "code",
+  "polarity": "advisory",
+  "default_level": "advisory",
+  "claim": "The handler has only logging, pass, or an empty body and no body rationale.",
+  "epistemic_limit": "Syntax only: logging names can be shadowed, comments may not explain intent, and callers may already recover. Existing empty-catch linters overlap; typed logging-only handlers are the main gap.",
+  "advisory": {
+    "summary": "Check whether this failure must reach a caller or update an error result.",
+    "rework": [
+      "Propagate the failure or record it in caller-visible state.",
+      "Explain intentional best-effort boundaries inside the handler."
+    ]
+  },
+  "matchers": {
+    "python": {
+      "rule": {
+        "kind": "except_clause"
+      },
+      "filter": "swallowed-error"
+    },
+    "dart": {
+      "rule": {
+        "any": [
+          {
+            "kind": "catch_clause"
+          },
+          {
+            "all": [
+              {
+                "kind": "type"
+              },
+              {
+                "inside": {
+                  "kind": "try_statement"
+                }
+              },
+              {
+                "precedes": {
+                  "kind": "block"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "filter": "swallowed-error"
+    }
+  },
+  "examples": {
+    "python": {
+      "bad": [
+        {
+          "code": "try:\n    work()\nexcept ValueError:\n    logger.exception(\"failed\")\n",
+          "expect_lines": [
+            3
+          ]
+        }
+      ],
+      "good": [
+        {
+          "code": "try:\n    work()\nexcept ValueError:\n    # Optional diagnostic output.\n    pass\n"
+        },
+        {
+          "code": "try:\n    work()\nexcept ValueError:\n    raise\n"
+        }
+      ]
+    },
+    "dart": {
+      "bad": [
+        {
+          "code": "void f() {\n  try { work(); } catch(e) { log(\"failed\"); }\n}\n",
+          "expect_lines": [
+            2
+          ]
+        },
+        {
+          "code": "void f() { try { work(); } on Exception {} }",
+          "expect_lines": [
+            1
+          ]
+        }
+      ],
+      "good": [
+        {
+          "code": "void f() { try { work(); } catch(e) { /* optional diagnostic output */ } }"
+        },
+        {
+          "code": "void f() { try { work(); } catch(e) { rethrow; } }"
+        }
+      ]
+    }
+  }
+}

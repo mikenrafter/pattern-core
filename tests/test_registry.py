@@ -55,7 +55,8 @@ class RegistryTests(unittest.TestCase):
             "dart.listener-registration",
             "dart.set-state",
         }
-        self.assertEqual(ids, expected_cf | expected_dart)
+        expected_failure = {"failure.swallowed-error", "failure.await-without-timeout"}
+        self.assertEqual(ids, expected_cf | expected_dart | expected_failure)
         self.assertNotIn("dart.async-state-unmounted", ids)
 
         for cid in expected_cf:

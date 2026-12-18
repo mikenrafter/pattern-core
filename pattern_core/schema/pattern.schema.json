@@ -213,6 +213,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "filter": {
+          "enum": ["swallowed-error", "await-without-timeout"]
+        },
         "pattern": {
           "$ref": "#/$defs/pattern_value"
         },
@@ -249,6 +252,11 @@
       "additionalProperties": false,
       "required": ["code"],
       "properties": {
+        "timeout_callees": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
         "code": {
           "type": "string",
           "minLength": 1
@@ -280,6 +288,11 @@
       "additionalProperties": false,
       "required": ["code"],
       "properties": {
+        "timeout_callees": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
         "code": {
           "type": "string",
           "minLength": 1

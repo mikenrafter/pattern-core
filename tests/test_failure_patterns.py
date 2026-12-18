@@ -81,11 +81,13 @@ class FailurePatternTests(unittest.TestCase):
   await other.write(input);
   await wrap(io.write(input));
   await io.write(input, message: '.timeout(');
+  await io /* bridge */ . write(input);
 }'''
         result = self.matches(source, 'dart', config)
         self.assertEqual([(m.pattern_id, m.line) for m in result.matches], [
             ('failure.await-without-timeout', 2), ('failure.await-without-timeout', 3),
-            ('failure.await-without-timeout', 4), ('failure.await-without-timeout', 9)])
+            ('failure.await-without-timeout', 4), ('failure.await-without-timeout', 9),
+            ('failure.await-without-timeout', 10)])
         self.assertEqual(self.matches(source, 'dart').matches, ())
 
     def test_timeout_config_validation_and_suppression(self):
@@ -105,3 +107,33 @@ class FailurePatternTests(unittest.TestCase):
                 path.write_text(json.dumps({'schema': 1, 'timeout_callees': bad}))
                 with self.subTest(bad=bad), self.assertRaises(ConfigError):
                     AllowConfig.load(path)
+
+    def test_logging_mutations_and_multiple_handlers(self):
+        # WHY: a log argument can persist failure state; rationale applies per handler.
+        # catches: checking only the top-level logging call reports state mutations.
+        for body in ['log(failed = e);', 'log(failed++);', 'log(++failed);']:
+            source = 'void f() { try { work(); } catch(e) { ' + body + ' } }'
+            with self.subTest(body=body):
+                self.assertEqual(self.matches(source, 'dart').matches, ())
+        source = """void f() {
+  try { work(); }
+  on ArgumentError { /* optional input */ }
+  on Exception catch(e) { log('failed'); }
+}"""
+        self.assertEqual([m.line for m in self.matches(source, 'dart').matches], [4])
+
+    def test_configured_timeout_scans_through_cli(self):
+        # WHY: the project config must reach matching in the normal CLI scan path.
+        # catches: loading timeout_callees without forwarding it to matching gives no finding.
+        from contextlib import redirect_stdout
+        import io
+        from pattern_core.cli import main
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / '.pattern-core.json').write_text(json.dumps({'schema': 1, 'timeout_callees': ['io.write']}))
+            (root / 'probe.dart').write_text('void f() async { await io.write(bytes); }')
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = main(['scan', str(root), '--format', 'json'])
+            self.assertEqual(code, 0)
+            self.assertEqual([m['pattern_id'] for m in json.loads(output.getvalue())['matches']], ['failure.await-without-timeout'])

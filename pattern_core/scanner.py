@@ -6,6 +6,7 @@ from collections.abc import Collection, Mapping, Sequence
 import re
 from typing import Any
 
+from .failure_checks import accepts
 from .languages import (
     index_declarations,
     language_for_path,
@@ -78,6 +79,7 @@ def _match_pattern(
     parsed: ParsedFile,
     pattern: PatternRecord,
     get_decl_index: Any,
+    timeout_callees: tuple[str, ...] = (),
 ) -> list[Match]:
     matcher = pattern.matchers.get(parsed.language)
     if matcher is None:
@@ -96,6 +98,8 @@ def _match_pattern(
                 ]
             ) from exc
         for node in nodes:
+            if not accepts(matcher.get("filter"), node, parsed, timeout_callees):
+                continue
             start, end = line_range(node)
             captures, role_spans = _extract_captures(node, metavars)
             roles = {k: v for k, v in role_spans.items() if k in role_names}
@@ -153,7 +157,10 @@ def match_file(
 
     raw_matches: list[Match] = []
     for pattern in patterns:
-        raw_matches.extend(_match_pattern(parsed, pattern, get_decl_index))
+        raw_matches.extend(_match_pattern(
+            parsed, pattern, get_decl_index,
+            allow_config.timeout_callees if allow_config is not None else (),
+        ))
 
     raw_matches.sort(key=lambda m: (m.line, m.end_line, m.pattern_id, m.variant))
     kept, suppressed, supp_diags = apply_suppressions(

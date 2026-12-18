@@ -7,6 +7,7 @@ from collections.abc import Collection
 from .languages import language_spec, parse_source
 from .registry import PatternRegistry
 from .scanner import match_file
+from .suppressions import AllowConfig
 from .types import PatternRecord, VerificationFailure, VerificationReport
 
 
@@ -32,6 +33,7 @@ def _verify_single_language(
 
     first_pos_code = None
     first_pos_line = None
+    first_pos_config = None
 
     for idx, sample in enumerate(positives):
         code = sample["code"]
@@ -50,7 +52,9 @@ def _verify_single_language(
             )
             continue
         try:
-            result = match_file(parsed, single_registry)
+            result = match_file(parsed, single_registry, allow_config=AllowConfig(
+                timeout_callees=tuple(sample.get("timeout_callees", ())),
+            ))
         except Exception as exc:
             failures.append(VerificationFailure(pattern.id, language, f"matcher error: {exc}"))
             return failures
@@ -66,6 +70,7 @@ def _verify_single_language(
         if first_pos_code is None:
             first_pos_code = code
             first_pos_line = result.matches[0].line
+            first_pos_config = AllowConfig(timeout_callees=tuple(sample.get("timeout_callees", ())))
 
         if "expect_lines" in sample:
             got_lines = sorted({m.line for m in result.matches})
@@ -107,7 +112,9 @@ def _verify_single_language(
             )
             continue
         try:
-            result = match_file(parsed, single_registry)
+            result = match_file(parsed, single_registry, allow_config=AllowConfig(
+                timeout_callees=tuple(sample.get("timeout_callees", ())),
+            ))
         except Exception as exc:
             failures.append(VerificationFailure(pattern.id, language, f"matcher error: {exc}"))
             return failures
@@ -138,7 +145,7 @@ def _verify_single_language(
                 )
             )
         else:
-            sup_res = match_file(parsed_sup, single_registry)
+            sup_res = match_file(parsed_sup, single_registry, allow_config=first_pos_config)
             if not sup_res.suppressed or sup_res.diagnostics:
                 failures.append(
                     VerificationFailure(

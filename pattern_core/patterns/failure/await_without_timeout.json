@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "failure.await-without-timeout",
+  "version": 1,
+  "name": "Configured await without a timeout",
+  "domain": "code",
+  "polarity": "advisory",
+  "default_level": "advisory",
+  "claim": "The awaited receiver chain calls a configured callee without a timeout call on that chain.",
+  "epistemic_limit": "Disabled until timeout_callees is configured. Exact syntactic receiver names only; cannot resolve types, aliases, caller deadlines, timeout arguments or internal deadlines. Does not descend into arguments or wrapper calls.",
+  "advisory": {
+    "summary": "Check the deadline and failure cleanup of this awaited I/O call.",
+    "rework": [
+      "Use a suitable timeout or document an existing deadline.",
+      "Check cancellation and late completion; Future.timeout does not cancel the underlying operation."
+    ]
+  },
+  "matchers": {
+    "dart": {
+      "rule": {
+        "kind": "await_expression"
+      },
+      "filter": "await-without-timeout"
+    }
+  },
+  "examples": {
+    "dart": {
+      "bad": [
+        {
+          "code": "Future<void> f() async {\n  await transport.write(bytes);\n}\n",
+          "timeout_callees": [
+            "transport.write"
+          ],
+          "expect_lines": [
+            2
+          ]
+        }
+      ],
+      "good": [
+        {
+          "code": "Future<void> f() async { await transport.write(bytes).timeout(deadline); }",
+          "timeout_callees": [
+            "transport.write"
+          ]
+        },
+        {
+          "code": "Future<void> f() async { await transport.write(bytes); }"
+        }
+      ]
+    }
+  }
+}

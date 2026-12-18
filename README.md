@@ -96,6 +96,9 @@ When scanning a working-tree directory without `--config`, `pattern-core scan` l
 | `exclude_globs` | File globs skipped before parsing |
 | `rules` | Per-pattern `level` (`off`, `error`, `advisory`, `info`); downgrading to `off` or `advisory` requires a non-empty `reason` |
 | `allow_paths` | Per-pattern file globs whose matches are recorded as suppressed |
+| `timeout_callees` | Exact Dart call names checked for an awaited timeout; defaults to an empty list |
+
+See [Failure patterns](docs/failure-patterns.md) for logging-only catch checks and timeout configuration.
 
 ## Exit codes
 

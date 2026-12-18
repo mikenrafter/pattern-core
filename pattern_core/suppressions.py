@@ -45,6 +45,7 @@ class AllowConfig:
     rule_levels: dict[str, str] | None = None
     rule_reasons: dict[str, str] | None = None
     allow_paths: dict[str, tuple[str, ...]] | None = None
+    timeout_callees: tuple[str, ...] = ()
 
     @classmethod
     def load(cls, path: Path | str) -> AllowConfig:
@@ -56,10 +57,16 @@ class AllowConfig:
         if not isinstance(raw, dict) or raw.get("schema") != 1:
             raise ConfigError(f"{p}: config must be a JSON object with schema=1")
 
-        allowed_top = {"schema", "exclude_globs", "rules", "allow_paths"}
+        allowed_top = {"schema", "exclude_globs", "rules", "allow_paths", "timeout_callees"}
         unknown = set(raw.keys()) - allowed_top
         if unknown:
             raise ConfigError(f"{p}: unexpected config keys {sorted(unknown)}")
+
+        timeout_callees = raw.get("timeout_callees", [])
+        if (not isinstance(timeout_callees, list)
+                or not all(isinstance(name, str) and re.fullmatch(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*", name) for name in timeout_callees)
+                or len(set(timeout_callees)) != len(timeout_callees)):
+            raise ConfigError(f"{p}: timeout_callees must be an array of unique exact callee names")
 
         exclude = tuple(raw.get("exclude_globs", ()))
         if not all(isinstance(g, str) and g for g in exclude):
@@ -95,6 +102,7 @@ class AllowConfig:
             allow_paths[rule_id] = tuple(globs)
 
         return cls(
+            timeout_callees=tuple(timeout_callees),
             exclude_globs=exclude,
             rule_levels=rule_levels,
             rule_reasons=rule_reasons,
