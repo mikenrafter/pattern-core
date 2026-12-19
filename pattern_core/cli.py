@@ -66,6 +66,8 @@ def _print_json(payload: Any) -> None:
 
 def _cmd_list(args: argparse.Namespace) -> int:
     registry = _load_from_args(args)
+    patterns = [p for p in registry.patterns
+                if not args.trait or f"trait:{args.trait}" in p.tags]
     if args.json:
         _print_json(
             [
@@ -78,12 +80,13 @@ def _cmd_list(args: argparse.Namespace) -> int:
                     "default_level": p.default_level,
                     "languages": sorted(p.matchers.keys()),
                     "dictionary": p.dictionary,
+                    "traits": [t[6:] for t in p.tags if t.startswith("trait:")],
                 }
-                for p in registry.patterns
+                for p in patterns
             ]
         )
         return 0
-    for p in registry.patterns:
+    for p in patterns:
         langs = ",".join(sorted(p.matchers.keys()))
         print(f"{p.id:34s} {p.domain:4s} {p.polarity:8s} {p.default_level:8s} [{langs}] ({p.dictionary})")
     return 0
@@ -225,6 +228,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_list = sub.add_parser("list", help="List loaded patterns")
     _add_registry_args(p_list)
     p_list.add_argument("--json", action="store_true", help="Emit JSON output")
+    p_list.add_argument("--trait", metavar="NAME",
+                        help="Only patterns holding this trait (see docs/traits.md)")
     p_list.set_defaults(func=_cmd_list)
 
     p_verify = sub.add_parser("verify", help="Verify every pattern against its own examples")

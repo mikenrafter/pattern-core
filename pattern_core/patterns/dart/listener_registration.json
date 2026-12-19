@@ -6,7 +6,7 @@
   "domain": "code",
   "polarity": "advisory",
   "default_level": "info",
-  "tags": ["dart", "flutter", "lifecycle"],
+  "tags": ["dart", "flutter", "lifecycle", "trait:caller-context"],
   "claim": "Registers `$LISTENER` on `$SOURCE` via `addListener`, creating a manual lifecycle obligation.",
   "rationale": "Every manual `addListener` subscription must be paired with `removeListener` in `dispose` and updated when the source swaps in `didUpdateWidget` to prevent leaks and stale callbacks.",
   "source": "review-automata:dart-support@2d5c957",

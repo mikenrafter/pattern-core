@@ -22,5 +22,6 @@ include = ["pattern_core*"]
 [tool.setuptools.package-data]
 pattern_core = [
     "schema/*.json",
+    "traits.json",
     "patterns/*/*.json",
 ]

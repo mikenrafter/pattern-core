@@ -35,6 +35,7 @@ Common usage:
 
 ```sh
 pattern-core list --json                                # inspect loaded patterns as JSON
+pattern-core list --trait caller-context                # patterns that share a trait (docs/traits.md)
 pattern-core verify                                     # verify built-in patterns against their examples
 pattern-core scan /path/to/repo --rev HEAD --path lib   # scan committed files under lib/
 pattern-core scan /path/to/repo --format handoff        # emit bounded JSON handoff envelopes

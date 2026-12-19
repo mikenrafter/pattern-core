@@ -95,6 +95,12 @@ def _compile_matcher(lang: str, matcher: dict[str, Any], source_label: str) -> l
     return problems
 
 
+def known_traits() -> dict[str, dict[str, str]]:
+    """Traits a family of patterns may share, keyed by name; a pattern holds one as a `trait:<name>` tag."""
+    path = Path(__file__).resolve().with_name("traits.json")
+    return json.loads(path.read_text(encoding="utf-8"))["traits"]
+
+
 def _validate_record(raw: Any, source_label: str) -> list[str]:
     if not isinstance(raw, dict):
         return [f"{source_label}: expected a JSON object (fix: wrap record fields in {{...}})"]
@@ -103,6 +109,11 @@ def _validate_record(raw: Any, source_label: str) -> list[str]:
         loc = ".".join(str(p) for p in err.path)
         prefix = f"{loc}: " if loc else ""
         problems.append(f"{source_label}: {prefix}{err.message} (fix: {_fix_hint(err)})")
+
+    for tag in raw.get("tags", ()) if isinstance(raw.get("tags"), list) else ():
+        if isinstance(tag, str) and tag.startswith("trait:") and tag[6:] not in known_traits():
+            problems.append(f"{source_label}: tags: unknown trait {tag!r} (fix: use one of "
+                            f"{sorted(known_traits())} or add it to pattern_core/traits.json)")
 
     matchers = raw.get("matchers")
     examples = raw.get("examples")

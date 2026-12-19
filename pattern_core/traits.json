@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "traits": {
+    "caller-context": {
+      "name": "Minimum necessary caller context",
+      "claim": "The matched code makes its callers know more than they should to use it correctly: a call order, a cleanup duty, or a follow-up call the callee could have owned.",
+      "measure": "What a caller must know to use the code without a bug. Less is better; prefer an interface that asks the caller to know nothing (Rust's Drop) over one that asks every call site (Zig's defer).",
+      "source": "owner:2026-12-18"
+    }
+  }
+}
