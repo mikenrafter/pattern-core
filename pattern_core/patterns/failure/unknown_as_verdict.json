@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "failure.unknown-as-verdict",
+  "version": 1,
+  "name": "Could not check, reported as a verdict",
+  "domain": "code",
+  "polarity": "advisory",
+  "default_level": "advisory",
+  "tags": ["failure", "checks", "inconclusive"],
+  "claim": "A handler for a broad or environment error (bare except, Exception, OSError, a subprocess or timeout error) returns a boolean literal or exits 0 or 1, so a check that could not run reports pass or fail.",
+  "rationale": "A check that cannot measure must say so, with a reason: a third result, inconclusive, never a pass and never a fail (owner adopted 2026-12-18: \"should also be an implementation tool we require\").",
+  "source": "owner:2026-12-18",
+  "epistemic_limit": "Syntax only: it sees literal True/False returns and sys.exit(0|1) inside broad handlers, not verdicts built from variables, and cannot tell a checker from other code. A narrow handler such as ValueError in a parser is not matched.",
+  "advisory": {
+    "summary": "Report inconclusive with the reason instead of pass or fail.",
+    "rework": [
+      "Return or print an inconclusive result that names what could not be measured.",
+      "Exit with a distinct inconclusive status (3 by convention) rather than 0 or 1."
+    ]
+  },
+  "matchers": {
+    "python": {
+      "rule": {
+        "kind": "except_clause",
+        "any": [
+          {"not": {"has": {"any": [{"kind": "identifier"}, {"kind": "attribute"}, {"kind": "as_pattern"}, {"kind": "tuple"}]}}},
+          {"has": {"stopBy": "neighbor", "regex": "^\\(?(BaseException|Exception|OSError|IOError|EnvironmentError|RuntimeError|TimeoutError|subprocess\\.[A-Za-z]+)"}}
+        ],
+        "has": {
+          "kind": "block",
+          "has": {
+            "stopBy": "end",
+            "any": [
+              {"pattern": "return True"},
+              {"pattern": "return False"},
+              {"pattern": "sys.exit(0)"},
+              {"pattern": "sys.exit(1)"},
+              {"pattern": "exit(0)"},
+              {"pattern": "exit(1)"}
+            ]
+          }
+        }
+      }
+    }
+  },
+  "examples": {
+    "python": {
+      "bad": [
+        {
+          "code": "def check(path):\n    try:\n        return run(path)\n    except OSError:\n        return True\n",
+          "expect_lines": [4]
+        },
+        {
+          "code": "def main():\n    try:\n        probe()\n    except Exception as error:\n        print(error)\n        sys.exit(1)\n",
+          "expect_lines": [4]
+        },
+        {
+          "code": "def ok():\n    try:\n        probe()\n    except:\n        return False\n",
+          "expect_lines": [4]
+        }
+      ],
+      "good": [
+        {
+          "code": "def is_int(text):\n    try:\n        int(text)\n        return True\n    except ValueError:\n        return False\n"
+        },
+        {
+          "code": "def check(path):\n    try:\n        return run(path)\n    except OSError as error:\n        return Result.inconclusive(str(error))\n"
+        }
+      ]
+    }
+  }
+}
