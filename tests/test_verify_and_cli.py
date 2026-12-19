@@ -60,7 +60,7 @@ class VerifyAndCliTests(unittest.TestCase):
             code = main(["list", "--json"])
         self.assertEqual(code, 0)
         listed = json.loads(buf.getvalue())
-        self.assertEqual(len(listed), 10)
+        self.assertEqual(len(listed), 11)
 
         buf = io.StringIO()
         with redirect_stdout(buf):
